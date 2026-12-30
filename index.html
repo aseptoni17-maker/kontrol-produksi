@@ -1,22 +1,1042 @@
-<!-- ... existing code ... -->
-                    <!-- Indikator Live Sync -->
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#0f172a">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="KontrolProduksi">
+    <title>KontrolProduksi — Manajemen Workshop &amp; Fabrikasi</title>
+
+    <!-- PWA Manifest & Icons -->
+    <link rel="manifest" href="./manifest.json">
+    <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png">
+    <link rel="icon" type="image/png" sizes="512x512" href="./icon-512.png">
+    <link rel="apple-touch-icon" href="./icon-192.png">
+
+    <!-- Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'system-ui', 'sans-serif'],
+                        mono: ['JetBrains Mono', 'monospace']
+                    },
+                    colors: {
+                        industrial: {
+                            950: '#0a0f1d',
+                            900: '#0f172a',
+                            800: '#1e293b',
+                            700: '#334155',
+                            600: '#475569',
+                            500: '#64748b'
+                        }
+                    }
+                }
+            }
+        };
+    </script>
+
+    <!-- Lucide Icons & Chart.js -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+
+    <style>
+        body {
+            font-family: 'Inter', system-ui, sans-serif;
+            background-color: #f1f5f9;
+            color: #0f172a;
+        }
+        .bg-grid-industrial {
+            background-color: #0f172a;
+            background-image: linear-gradient(to right, rgba(255,255,255,0.04) 1px, transparent 1px),
+                              linear-gradient(to bottom, rgba(255,255,255,0.04) 1px, transparent 1px);
+            background-size: 28px 28px;
+        }
+        /* Scrollbar halus */
+        ::-webkit-scrollbar { width: 7px; height: 7px; }
+        ::-webkit-scrollbar-track { background: #f1f5f9; }
+        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 9999px; }
+        ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+
+        /* Styling Cetak A4 */
+        #print-area { display: none; }
+        @page portrait-a4 { size: A4 portrait; margin: 12mm; }
+        @page landscape-a4 { size: A4 landscape; margin: 10mm; }
+        @media print {
+            body * { visibility: hidden; }
+            #print-area, #print-area * { visibility: visible; }
+            #print-area {
+                display: block !important;
+                position: absolute;
+                left: 0;
+                top: 0;
+                width: 100%;
+                background: #ffffff !important;
+                color: #0f172a !important;
+            }
+            .print-portrait { page: portrait-a4; }
+            .print-landscape { page: landscape-a4; }
+            .no-print { display: none !important; }
+            table { border-collapse: collapse; width: 100%; }
+            th, td { border: 1px solid #cbd5e1; padding: 6px 8px; font-size: 11px; }
+        }
+    </style>
+</head>
+<body class="min-h-screen antialiased">
+
+    <!-- ==================== HALAMAN AUTENTIKASI (LOGIN / DAFTAR) ==================== -->
+    <div id="auth-screen" class="min-h-screen bg-grid-industrial flex items-center justify-center p-4">
+        <div class="w-full max-w-md bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden">
+            <!-- Header Auth -->
+            <div class="bg-slate-900 px-6 py-7 text-center text-white">
+                <div class="w-14 h-14 mx-auto rounded-2xl bg-blue-600 flex items-center justify-center shadow-lg shadow-blue-600/30 mb-3">
+                    <i data-lucide="factory" class="w-8 h-8 text-white"></i>
+                </div>
+                <h1 class="text-2xl font-extrabold tracking-tight">KontrolProduksi</h1>
+                <p class="text-xs text-slate-400 mt-1">Manajemen Workshop &amp; Fabrikasi • Cloud Sync</p>
+                <div class="mt-3 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-slate-800 border border-slate-700 text-[11px] font-mono text-slate-300">
+                    <span id="auth-sync-dot" class="w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span>
+                    <span id="auth-sync-label">Menyambung ke Firebase...</span>
+                </div>
+            </div>
+
+            <div class="p-6">
+                <!-- Alert Auth -->
+                <div id="auth-alert" class="hidden mb-4 p-3 rounded-xl text-xs font-medium border"></div>
+
+                <!-- Checking state -->
+                <div id="auth-checking" class="py-8 text-center">
+                    <div class="w-8 h-8 border-4 border-blue-600 border-t-transparent rounded-full animate-spin mx-auto mb-3"></div>
+                    <p class="text-sm text-slate-600 font-medium">Menyiapkan koneksi database...</p>
+                </div>
+
+                <!-- Form Wrapper -->
+                <div id="auth-forms-wrapper" class="hidden">
+                    <!-- Tab Switcher -->
+                    <div class="grid grid-cols-2 bg-slate-100 p-1 rounded-xl mb-5">
+                        <button type="button" id="tab-btn-login" onclick="switchAuthTab('login')" class="py-2 text-xs font-bold rounded-lg transition bg-white text-slate-900 shadow-sm">
+                            Masuk
+                        </button>
+                        <button type="button" id="tab-btn-register" onclick="switchAuthTab('register')" class="py-2 text-xs font-bold rounded-lg transition text-slate-500 hover:text-slate-700">
+                            Daftar Akun Baru
+                        </button>
+                    </div>
+
+                    <!-- Form Login -->
+                    <form id="login-form" onsubmit="handleLogin(event)" class="space-y-4">
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-700 mb-1">Email</label>
+                            <div class="relative">
+                                <i data-lucide="mail" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
+                                <input type="email" id="login-email" required placeholder="nama@perusahaan.com" class="w-full pl-9 pr-3 py-2.5 text-sm rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500">
+                            </div>
+                        </div>
+                        <div>
+                            <div class="flex items-center justify-between mb-1">
+                                <label class="block text-xs font-semibold text-slate-700">Password</label>
+                                <button type="button" onclick="openForgotModal()" class="text-[11px] font-semibold text-blue-600 hover:underline">Lupa Password?</button>
+                            </div>
+                            <div class="relative">
+                                <i data-lucide="lock" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
+                                <input type="password" id="login-password" required placeholder="Masukkan password" class="w-full pl-9 pr-3 py-2.5 text-sm rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500">
+                            </div>
+                        </div>
+                        <button type="submit" id="btn-login-submit" class="w-full py-2.5 px-4 bg-blue-600 hover:bg-blue-700 text-white text-sm font-bold rounded-xl shadow-md shadow-blue-600/20 transition flex items-center justify-center gap-2">
+                            <i data-lucide="log-in" class="w-4 h-4"></i>
+                            <span>Masuk ke Aplikasi</span>
+                        </button>
+                    </form>
+
+                    <!-- Form Register -->
+                    <form id="register-form" onsubmit="handleRegister(event)" class="hidden space-y-3.5">
+                        <div id="first-user-hint" class="hidden p-2.5 rounded-xl bg-blue-50 border border-blue-200 text-[11px] text-blue-800 flex items-start gap-2">
+                            <i data-lucide="shield-check" class="w-4 h-4 shrink-0 mt-0.5 text-blue-600"></i>
+                            <span>Belum ada pengguna terdaftar. Akun pertama yang mendaftar otomatis menjadi <strong>Admin Utama</strong>.</span>
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-700 mb-1">Nama Lengkap</label>
+                            <div class="relative">
+                                <i data-lucide="user" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
+                                <input type="text" id="reg-name" required placeholder="Contoh: Asep Toni" class="w-full pl-9 pr-3 py-2.5 text-sm rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-500">
+                            </div>
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-700 mb-1">Email</label>
+                            <div class="relative">
+                                <i data-lucide="mail" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
+                                <input type="email" id="reg-email" required placeholder="nama@perusahaan.com" class="w-full pl-9 pr-3 py-2.5 text-sm rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-500">
+                            </div>
+                        </div>
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-700 mb-1">Password</label>
+                                <input type="password" id="reg-password" required minlength="6" placeholder="Min. 6 karakter" class="w-full px-3 py-2.5 text-sm rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-500">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-700 mb-1">Konfirmasi</label>
+                                <input type="password" id="reg-password-confirm" required minlength="6" placeholder="Ulangi password" class="w-full px-3 py-2.5 text-sm rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-500">
+                            </div>
+                        </div>
+                        <button type="submit" id="btn-register-submit" class="w-full py-2.5 px-4 bg-slate-900 hover:bg-slate-800 text-white text-sm font-bold rounded-xl shadow-md transition flex items-center justify-center gap-2">
+                            <i data-lucide="user-plus" class="w-4 h-4"></i>
+                            <span>Daftar Akun</span>
+                        </button>
+                    </form>
+
+                    <!-- Tombol Bantuan PWA di Halaman Login -->
+                    <div class="mt-5 pt-4 border-t border-slate-100 flex items-center justify-between gap-2">
+                        <button type="button" onclick="openPwaModal()" class="text-xs font-semibold text-slate-600 hover:text-blue-600 inline-flex items-center gap-1.5">
+                            <i data-lucide="package" class="w-3.5 h-3.5"></i>
+                            <span>Paket GitHub PWA</span>
+                        </button>
+                        <button type="button" id="auth-install-btn" onclick="triggerPwaInstall()" class="hidden text-xs font-semibold text-blue-600 hover:text-blue-700 inline-flex items-center gap-1">
+                            <i data-lucide="download" class="w-3.5 h-3.5"></i>
+                            <span>Pasang App</span>
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== APLIKASI UTAMA ==================== -->
+    <div id="app-shell" class="hidden min-h-screen flex flex-col">
+        <!-- Top Header -->
+        <header class="bg-white border-b border-slate-200 sticky top-0 z-30 no-print">
+            <div class="max-w-[1600px] mx-auto px-4 h-16 flex items-center justify-between gap-3">
+                <!-- Kiri: Menu Mobile + Logo -->
+                <div class="flex items-center gap-3 min-w-0">
+                    <button type="button" onclick="toggleMobileMenu()" class="lg:hidden p-2 rounded-xl text-slate-600 hover:bg-slate-100" aria-label="Menu">
+                        <i data-lucide="menu" class="w-5 h-5"></i>
+                    </button>
+                    <div class="flex items-center gap-2.5 min-w-0">
+                        <div class="w-9 h-9 rounded-xl bg-slate-900 flex items-center justify-center shrink-0">
+                            <i data-lucide="factory" class="w-5 h-5 text-blue-400"></i>
+                        </div>
+                        <div class="truncate">
+                            <div class="text-sm font-extrabold tracking-tight text-slate-900 leading-tight">KontrolProduksi</div>
+                            <div class="text-[11px] text-slate-500 truncate hidden sm:block">Manajemen Workshop &amp; Fabrikasi</div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Kanan: Status Sync, Project ID, PWA, Profil, Logout -->
+                <div class="flex items-center gap-2">
                     <button type="button" id="sync-indicator" onclick="reconnectSyncIfNeeded()" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold border bg-amber-50 text-amber-700 border-amber-200">
                         <span class="w-2 h-2 rounded-full bg-amber-500 animate-pulse"></span>
                         <span class="hidden sm:inline">Menyambung...</span>
                     </button>
 
-                    <!-- Badge Project ID Aktif -->
                     <span id="header-project-badge" class="hidden xl:inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-mono font-semibold bg-slate-100 text-slate-600 border border-slate-200" title="Proyek Cloud Firestore Aktif">
-                        <i data-lucide="database" class="w-3 h-3 text-industrial-700"></i>
+                        <i data-lucide="database" class="w-3 h-3 text-slate-700"></i>
                         <span>kontrol-produksi-workshop</span>
                     </span>
 
-                    <!-- Tombol Pasang App (PWA) -->
-<!-- ... existing code ... -->
+                    <button type="button" id="header-install-btn" onclick="triggerPwaInstall()" class="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-blue-50 text-blue-700 border border-blue-200 hover:bg-blue-100 transition">
+                        <i data-lucide="download" class="w-3.5 h-3.5"></i>
+                        <span>Pasang App</span>
+                    </button>
+
+                    <button type="button" onclick="openPwaModal()" class="p-2 rounded-xl text-slate-600 hover:bg-slate-100 border border-transparent hover:border-slate-200" title="Paket GitHub PWA">
+                        <i data-lucide="package" class="w-4 h-4"></i>
+                    </button>
+
+                    <div class="h-6 w-px bg-slate-200 mx-1 hidden sm:block"></div>
+
+                    <div class="hidden md:flex items-center gap-2 text-right">
+                        <div>
+                            <div id="user-display-name" class="text-xs font-bold text-slate-900 leading-tight">User</div>
+                            <span id="user-role-badge" class="inline-block text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 uppercase">viewer</span>
+                        </div>
+                    </div>
+
+                    <button type="button" onclick="handleLogout()" class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-semibold text-rose-600 hover:bg-rose-50 border border-rose-200 transition" title="Keluar">
+                        <i data-lucide="log-out" class="w-3.5 h-3.5"></i>
+                        <span class="hidden sm:inline">Keluar</span>
+                    </button>
+                </div>
+            </div>
+        </header>
+
+        <!-- Banner Mode Viewer (Read-Only) -->
+        <div id="viewer-banner" class="hidden bg-amber-50 border-b border-amber-200 px-4 py-2 no-print">
+            <div class="max-w-[1600px] mx-auto flex items-center justify-center gap-2 text-xs font-semibold text-amber-800">
+                <i data-lucide="eye" class="w-4 h-4 shrink-0"></i>
+                <span>Mode Hanya Lihat (Viewer) — Data diperbarui otomatis secara real-time. Hanya Admin yang dapat menambah, mengedit, atau menghapus data.</span>
+            </div>
+        </div>
+
+        <!-- Layout Utama: Sidebar + Konten -->
+        <div class="flex-1 flex max-w-[1600px] w-full mx-auto">
+            <!-- Backdrop Mobile Sidebar -->
+            <div id="sidebar-backdrop" onclick="toggleMobileMenu(false)" class="hidden fixed inset-0 bg-slate-900/50 z-30 lg:hidden"></div>
+
+            <!-- Sidebar Navigasi -->
+            <aside id="sidebar-nav" class="fixed lg:static inset-y-0 left-0 z-40 w-64 bg-slate-900 text-slate-300 flex flex-col transform -translate-x-full lg:translate-x-0 transition-transform duration-200 ease-in-out no-print">
+                <div class="p-4 flex items-center justify-between lg:hidden border-b border-slate-800">
+                    <span class="font-bold text-white text-sm">Menu Navigasi</span>
+                    <button type="button" onclick="toggleMobileMenu(false)" class="p-1.5 rounded-lg text-slate-400 hover:text-white">
+                        <i data-lucide="x" class="w-5 h-5"></i>
+                    </button>
+                </div>
+                <nav class="p-3 space-y-1 flex-1 overflow-y-auto">
+                    <button type="button" data-tab="dashboard" onclick="switchTab('dashboard')" class="nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold transition">
+                        <i data-lucide="layout-dashboard" class="w-4 h-4"></i>
+                        <span>Dashboard</span>
+                    </button>
+                    <button type="button" data-tab="po" onclick="switchTab('po')" class="nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold transition">
+                        <i data-lucide="file-spreadsheet" class="w-4 h-4"></i>
+                        <span>Daftar PO</span>
+                    </button>
+                    <button type="button" data-tab="spk" onclick="switchTab('spk')" class="nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold transition">
+                        <i data-lucide="clipboard-list" class="w-4 h-4"></i>
+                        <span>Manajemen SPK</span>
+                    </button>
+                    <button type="button" data-tab="kanban" onclick="switchTab('kanban')" class="nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold transition">
+                        <i data-lucide="kanban" class="w-4 h-4"></i>
+                        <span>Papan Kanban</span>
+                    </button>
+                    <button type="button" data-tab="logs" onclick="switchTab('logs')" class="nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold transition">
+                        <i data-lucide="clock" class="w-4 h-4"></i>
+                        <span>Log Harian Operator</span>
+                    </button>
+                    <div class="pt-3 mt-3 border-t border-slate-800">
+                        <p class="px-3 text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1.5">Pengaturan</p>
+                        <button type="button" data-tab="stations" onclick="switchTab('stations')" class="nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold transition">
+                            <i data-lucide="settings-2" class="w-4 h-4"></i>
+                            <span>Master Stasiun &amp; Backup</span>
+                        </button>
+                        <button type="button" data-tab="users" onclick="switchTab('users')" class="nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold transition">
+                            <i data-lucide="users" class="w-4 h-4"></i>
+                            <span>Kelola Pengguna</span>
+                        </button>
+                    </div>
+                </nav>
+                <div class="p-4 border-t border-slate-800 text-[11px] text-slate-500">
+                    <div>Status Akun: <span id="sidebar-role-text" class="text-slate-300 font-semibold">Viewer</span></div>
+                    <div class="mt-0.5 truncate">Proyek: <span class="font-mono text-slate-400">kontrol-produksi-workshop</span></div>
+                </div>
+            </aside>
+
+            <!-- Konten Dinamis -->
+            <main class="flex-1 p-4 sm:p-6 min-w-0 space-y-6">
+
+                <!-- 1. DASHBOARD -->
+                <section id="tab-dashboard" class="tab-panel space-y-6">
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <div>
+                            <h2 class="text-xl font-extrabold text-slate-900">Dashboard Produksi</h2>
+                            <p class="text-xs text-slate-500">Ringkasan real-time PO, SPK, dan beban 8 stasiun kerja workshop.</p>
+                        </div>
+                        <div class="flex flex-wrap gap-2">
+                            <button type="button" onclick="switchTab('po')" class="px-3 py-2 rounded-xl text-xs font-bold bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 inline-flex items-center gap-1.5">
+                                <i data-lucide="file-spreadsheet" class="w-3.5 h-3.5"></i> Lihat Daftar PO
+                            </button>
+                            <button type="button" onclick="openSpkModal()" class="admin-only px-3 py-2 rounded-xl text-xs font-bold bg-blue-600 hover:bg-blue-700 text-white inline-flex items-center gap-1.5 shadow-sm">
+                                <i data-lucide="plus" class="w-3.5 h-3.5"></i> Buat SPK Baru
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- KPI Cards -->
+                    <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+                        <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm">
+                            <div class="flex items-center justify-between mb-2">
+                                <span class="text-xs font-semibold text-slate-500">Total PO</span>
+                                <div class="w-8 h-8 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center"><i data-lucide="file-spreadsheet" class="w-4 h-4"></i></div>
+                            </div>
+                            <div id="kpi-total-po" class="text-2xl font-extrabold text-slate-900">0</div>
+                            <div id="kpi-po-sub" class="text-[11px] text-slate-500 mt-1">0 aktif • 0 terlambat</div>
+                        </div>
+                        <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm">
+                            <div class="flex items-center justify-between mb-2">
+                                <span class="text-xs font-semibold text-slate-500">PO Selesai</span>
+                                <div class="w-8 h-8 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center"><i data-lucide="check-circle-2" class="w-4 h-4"></i></div>
+                            </div>
+                            <div id="kpi-done-po" class="text-2xl font-extrabold text-emerald-600">0</div>
+                            <div id="kpi-done-po-sub" class="text-[11px] text-slate-500 mt-1">Rata-rata progres 0%</div>
+                        </div>
+                        <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm">
+                            <div class="flex items-center justify-between mb-2">
+                                <span class="text-xs font-semibold text-slate-500">Total SPK</span>
+                                <div class="w-8 h-8 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center"><i data-lucide="clipboard-list" class="w-4 h-4"></i></div>
+                            </div>
+                            <div id="kpi-total-spk" class="text-2xl font-extrabold text-slate-900">0</div>
+                            <div id="kpi-spk-sub" class="text-[11px] text-slate-500 mt-1">0 antrian • 0 proses</div>
+                        </div>
+                        <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm">
+                            <div class="flex items-center justify-between mb-2">
+                                <span class="text-xs font-semibold text-slate-500">SPK Selesai</span>
+                                <div class="w-8 h-8 rounded-xl bg-teal-50 text-teal-600 flex items-center justify-center"><i data-lucide="award" class="w-4 h-4"></i></div>
+                            </div>
+                            <div id="kpi-done-spk" class="text-2xl font-extrabold text-teal-600">0</div>
+                            <div id="kpi-done-spk-sub" class="text-[11px] text-slate-500 mt-1">0 QC / Finishing</div>
+                        </div>
+                    </div>
+
+                    <!-- Grafik -->
+                    <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                        <div class="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm">
+                            <h3 class="text-sm font-bold text-slate-900 mb-3">Distribusi Status SPK</h3>
+                            <div class="h-60 relative"><canvas id="statusChart"></canvas></div>
+                        </div>
+                        <div class="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm">
+                            <h3 class="text-sm font-bold text-slate-900 mb-3">Beban Pekerjaan per Stasiun Kerja</h3>
+                            <div class="h-60 relative"><canvas id="stationLoadChart"></canvas></div>
+                        </div>
+                    </div>
+
+                    <!-- Beban 8 Stasiun Kerja -->
+                    <div class="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm">
+                        <h3 class="text-sm font-bold text-slate-900 mb-3">Status Beban Stasiun Kerja</h3>
+                        <div id="dashboard-stations-grid" class="grid grid-cols-2 sm:grid-cols-4 gap-3"></div>
+                    </div>
+
+                    <!-- Tabel Prioritas -->
+                    <div class="grid grid-cols-1 xl:grid-cols-2 gap-4">
+                        <div class="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm">
+                            <div class="flex items-center justify-between mb-3">
+                                <h3 class="text-sm font-bold text-slate-900">5 PO Prioritas / Mendekati Due Date</h3>
+                                <button type="button" onclick="switchTab('po')" class="text-xs font-semibold text-blue-600 hover:underline">Semua PO</button>
+                            </div>
+                            <div class="overflow-x-auto">
+                                <table class="w-full text-left border-collapse text-xs">
+                                    <thead>
+                                        <tr class="border-b border-slate-200 text-slate-500">
+                                            <th class="py-2 pr-3 font-semibold">No. PO</th>
+                                            <th class="py-2 pr-3 font-semibold">Customer &amp; Item</th>
+                                            <th class="py-2 pr-3 font-semibold">Due Date</th>
+                                            <th class="py-2 font-semibold text-right">Progress</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="dashboard-po-list" class="divide-y divide-slate-100"></tbody>
+                                </table>
+                            </div>
+                        </div>
+                        <div class="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm">
+                            <div class="flex items-center justify-between mb-3">
+                                <h3 class="text-sm font-bold text-slate-900">5 SPK Prioritas Aktif</h3>
+                                <button type="button" onclick="switchTab('spk')" class="text-xs font-semibold text-blue-600 hover:underline">Semua SPK</button>
+                            </div>
+                            <div class="overflow-x-auto">
+                                <table class="w-full text-left border-collapse text-xs">
+                                    <thead>
+                                        <tr class="border-b border-slate-200 text-slate-500">
+                                            <th class="py-2 pr-3 font-semibold">No. SPK</th>
+                                            <th class="py-2 pr-3 font-semibold">Pekerjaan</th>
+                                            <th class="py-2 pr-3 font-semibold">Status</th>
+                                            <th class="py-2 font-semibold text-right">Progress</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="dashboard-spk-list" class="divide-y divide-slate-100"></tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- 2. DAFTAR PO -->
+                <section id="tab-po" class="tab-panel hidden space-y-5">
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <div>
+                            <h2 class="text-xl font-extrabold text-slate-900">Daftar PO (Purchase Order)</h2>
+                            <p class="text-xs text-slate-500">Pantau semua pesanan pelanggan, due date, progress, dan keterkaitan SPK.</p>
+                        </div>
+                        <div class="flex flex-wrap gap-2">
+                            <button type="button" onclick="exportPoCsv()" class="px-3 py-2 rounded-xl text-xs font-bold bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 inline-flex items-center gap-1.5">
+                                <i data-lucide="file-down" class="w-3.5 h-3.5"></i> Ekspor CSV Excel
+                            </button>
+                            <button type="button" onclick="printPoRecap()" class="px-3 py-2 rounded-xl text-xs font-bold bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 inline-flex items-center gap-1.5">
+                                <i data-lucide="printer" class="w-3.5 h-3.5"></i> Cetak Rekap A4
+                            </button>
+                            <button type="button" onclick="openPoModal()" class="admin-only px-3 py-2 rounded-xl text-xs font-bold bg-blue-600 hover:bg-blue-700 text-white inline-flex items-center gap-1.5 shadow-sm">
+                                <i data-lucide="plus" class="w-3.5 h-3.5"></i> Tambah PO
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Filter & Cari PO -->
+                    <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm flex flex-col md:flex-row gap-3">
+                        <div class="relative flex-1">
+                            <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
+                            <input type="text" id="po-search" oninput="renderPoTable()" placeholder="Cari nomor PO, customer, atau nama item..." class="w-full pl-9 pr-3 py-2 text-xs rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-500">
+                        </div>
+                        <select id="po-filter-status" onchange="renderPoTable()" class="px-3 py-2 text-xs rounded-xl border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-blue-500">
+                            <option value="ALL">Semua Status</option>
+                            <option value="Baru">Baru</option>
+                            <option value="Proses">Proses</option>
+                            <option value="Parsial">Parsial</option>
+                            <option value="Tertunda">Tertunda</option>
+                            <option value="Selesai">Selesai</option>
+                        </select>
+                        <select id="po-sort" onchange="renderPoTable()" class="px-3 py-2 text-xs rounded-xl border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-blue-500">
+                            <option value="due_asc">Urut: Due Date Terdekat</option>
+                            <option value="date_desc">Urut: Tanggal PO Terbaru</option>
+                            <option value="progress_desc">Urut: Progress Tertinggi</option>
+                            <option value="po_asc">Urut: Nomor PO (A–Z)</option>
+                        </select>
+                    </div>
+
+                    <!-- Tabel PO -->
+                    <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+                        <div class="overflow-x-auto">
+                            <table class="w-full text-left border-collapse text-xs min-w-[960px]">
+                                <thead class="bg-slate-50 border-b border-slate-200 text-slate-600 uppercase text-[11px]">
+                                    <tr>
+                                        <th class="px-4 py-3 font-bold w-12">No.</th>
+                                        <th class="px-3 py-3 font-bold">Tgl PO</th>
+                                        <th class="px-3 py-3 font-bold">Nomor PO</th>
+                                        <th class="px-3 py-3 font-bold">Nama Customer</th>
+                                        <th class="px-3 py-3 font-bold">Nama Item</th>
+                                        <th class="px-3 py-3 font-bold text-right">Qty</th>
+                                        <th class="px-3 py-3 font-bold">Due Date</th>
+                                        <th class="px-3 py-3 font-bold w-36">Progress</th>
+                                        <th class="px-3 py-3 font-bold">Status PO</th>
+                                        <th class="px-4 py-3 font-bold text-right">Aksi</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="po-table-body" class="divide-y divide-slate-100"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- 3. MANAJEMEN SPK -->
+                <section id="tab-spk" class="tab-panel hidden space-y-5">
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <div>
+                            <h2 class="text-xl font-extrabold text-slate-900">Manajemen SPK (Surat Perintah Kerja)</h2>
+                            <p class="text-xs text-slate-500">Atur routing stasiun kerja dinamis, pantau progres tahapan, dan cetak Kartu Kerja A4.</p>
+                        </div>
+                        <button type="button" onclick="openSpkModal()" class="admin-only px-3 py-2 rounded-xl text-xs font-bold bg-blue-600 hover:bg-blue-700 text-white inline-flex items-center gap-1.5 shadow-sm">
+                            <i data-lucide="plus" class="w-3.5 h-3.5"></i> Buat SPK Baru
+                        </button>
+                    </div>
+
+                    <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm flex flex-col md:flex-row gap-3">
+                        <div class="relative flex-1">
+                            <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
+                            <input type="text" id="spk-search" oninput="renderSpkTable()" placeholder="Cari nomor SPK, pekerjaan, customer, atau nomor PO..." class="w-full pl-9 pr-3 py-2 text-xs rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-500">
+                        </div>
+                        <select id="spk-filter-status" onchange="renderSpkTable()" class="px-3 py-2 text-xs rounded-xl border border-slate-300 bg-white">
+                            <option value="ALL">Semua Status</option>
+                            <option value="Antrian">Antrian</option>
+                            <option value="Proses">Proses</option>
+                            <option value="QC / Finishing">QC / Finishing</option>
+                            <option value="Selesai">Selesai</option>
+                        </select>
+                    </div>
+
+                    <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+                        <div class="overflow-x-auto">
+                            <table class="w-full text-left border-collapse text-xs min-w-[900px]">
+                                <thead class="bg-slate-50 border-b border-slate-200 text-slate-600 uppercase text-[11px]">
+                                    <tr>
+                                        <th class="px-4 py-3 font-bold">No. SPK</th>
+                                        <th class="px-3 py-3 font-bold">Pekerjaan &amp; Customer</th>
+                                        <th class="px-3 py-3 font-bold">Tautan PO</th>
+                                        <th class="px-3 py-3 font-bold">Target</th>
+                                        <th class="px-3 py-3 font-bold">Prioritas</th>
+                                        <th class="px-3 py-3 font-bold w-36">Progress</th>
+                                        <th class="px-3 py-3 font-bold">Status</th>
+                                        <th class="px-4 py-3 font-bold text-right">Aksi</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="spk-table-body" class="divide-y divide-slate-100"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- 4. PAPAN KANBAN -->
+                <section id="tab-kanban" class="tab-panel hidden space-y-5">
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <div>
+                            <h2 class="text-xl font-extrabold text-slate-900">Papan Produksi (Kanban)</h2>
+                            <p class="text-xs text-slate-500">Pantau pergerakan SPK berdasarkan status pengerjaan maupun alokasi stasiun kerja.</p>
+                        </div>
+                        <div class="inline-flex bg-white p-1 rounded-xl border border-slate-200 shadow-sm">
+                            <button type="button" id="kanban-mode-status" onclick="setKanbanMode('status')" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-900 text-white">Per Status</button>
+                            <button type="button" id="kanban-mode-station" onclick="setKanbanMode('station')" class="px-3 py-1.5 rounded-lg text-xs font-bold text-slate-600 hover:bg-slate-100">Per Stasiun</button>
+                        </div>
+                    </div>
+                    <div id="kanban-board" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4"></div>
+                </section>
+
+                <!-- 5. LOG HARIAN OPERATOR -->
+                <section id="tab-logs" class="tab-panel hidden space-y-5">
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <div>
+                            <h2 class="text-xl font-extrabold text-slate-900">Log Harian Operator</h2>
+                            <p class="text-xs text-slate-500">Catat aktivitas harian mesin, durasi kerja otomatis, dan output produksi.</p>
+                        </div>
+                        <div class="flex flex-wrap gap-2">
+                            <button type="button" onclick="exportLogsCsv()" class="px-3 py-2 rounded-xl text-xs font-bold bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 inline-flex items-center gap-1.5">
+                                <i data-lucide="file-down" class="w-3.5 h-3.5"></i> Ekspor CSV Excel
+                            </button>
+                            <button type="button" onclick="openLogModal()" class="admin-only px-3 py-2 rounded-xl text-xs font-bold bg-blue-600 hover:bg-blue-700 text-white inline-flex items-center gap-1.5 shadow-sm">
+                                <i data-lucide="plus" class="w-3.5 h-3.5"></i> Tambah Log
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+                        <div class="overflow-x-auto">
+                            <table class="w-full text-left border-collapse text-xs min-w-[820px]">
+                                <thead class="bg-slate-50 border-b border-slate-200 text-slate-600 uppercase text-[11px]">
+                                    <tr>
+                                        <th class="px-4 py-3 font-bold">Tanggal</th>
+                                        <th class="px-3 py-3 font-bold">Operator</th>
+                                        <th class="px-3 py-3 font-bold">No. SPK</th>
+                                        <th class="px-3 py-3 font-bold">Stasiun</th>
+                                        <th class="px-3 py-3 font-bold">Jam</th>
+                                        <th class="px-3 py-3 font-bold">Durasi</th>
+                                        <th class="px-3 py-3 font-bold text-right">Output</th>
+                                        <th class="px-3 py-3 font-bold">Catatan</th>
+                                        <th class="px-4 py-3 font-bold text-right">Aksi</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="logs-table-body" class="divide-y divide-slate-100"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- 6. MASTER STASIUN & BACKUP JSON -->
+                <section id="tab-stations" class="tab-panel hidden space-y-5">
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <div>
+                            <h2 class="text-xl font-extrabold text-slate-900">Master Stasiun Kerja &amp; Backup</h2>
+                            <p class="text-xs text-slate-500">Kelola daftar mesin/tim fabrikasi serta cadangkan atau pulihkan data dalam format JSON.</p>
+                        </div>
+                        <button type="button" onclick="openStationModal()" class="admin-only px-3 py-2 rounded-xl text-xs font-bold bg-blue-600 hover:bg-blue-700 text-white inline-flex items-center gap-1.5 shadow-sm">
+                            <i data-lucide="plus" class="w-3.5 h-3.5"></i> Tambah Stasiun
+                        </button>
+                    </div>
+
+                    <div id="stations-master-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4"></div>
+
+                    <div class="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm space-y-4">
+                        <h3 class="text-sm font-bold text-slate-900">Backup &amp; Restore Data (JSON)</h3>
+                        <p class="text-xs text-slate-500">Mencakup seluruh koleksi: <code>purchase_orders</code>, <code>spks</code>, <code>daily_logs</code>, dan <code>stations</code>.</p>
+                        <div class="flex flex-wrap gap-3">
+                            <button type="button" onclick="exportBackupJson()" class="px-4 py-2 rounded-xl text-xs font-bold bg-slate-900 hover:bg-slate-800 text-white inline-flex items-center gap-2">
+                                <i data-lucide="download" class="w-4 h-4"></i> Unduh Backup JSON
+                            </button>
+                            <label class="admin-only px-4 py-2 rounded-xl text-xs font-bold bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 inline-flex items-center gap-2 cursor-pointer">
+                                <i data-lucide="upload" class="w-4 h-4"></i> Restore dari File JSON
+                                <input type="file" accept=".json" onchange="handleRestoreJson(event)" class="hidden">
+                            </label>
+                            <button type="button" onclick="openPwaModal()" class="px-4 py-2 rounded-xl text-xs font-bold bg-blue-50 border border-blue-200 hover:bg-blue-100 text-blue-700 inline-flex items-center gap-2">
+                                <i data-lucide="package" class="w-4 h-4"></i> Unduh Paket GitHub PWA
+                            </button>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- 7. KELOLA PENGGUNA & AKSES -->
+                <section id="tab-users" class="tab-panel hidden space-y-5">
+                    <div>
+                        <h2 class="text-xl font-extrabold text-slate-900">Kelola Pengguna &amp; Akses</h2>
+                        <p class="text-xs text-slate-500">Atur peran Admin vs Viewer (Hanya Lihat) dan reset password sementara pengguna.</p>
+                    </div>
+
+                    <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+                        <div class="overflow-x-auto">
+                            <table class="w-full text-left border-collapse text-xs min-w-[700px]">
+                                <thead class="bg-slate-50 border-b border-slate-200 text-slate-600 uppercase text-[11px]">
+                                    <tr>
+                                        <th class="px-4 py-3 font-bold">Nama</th>
+                                        <th class="px-3 py-3 font-bold">Email</th>
+                                        <th class="px-3 py-3 font-bold">Peran</th>
+                                        <th class="px-3 py-3 font-bold">Terdaftar</th>
+                                        <th class="px-4 py-3 font-bold text-right">Aksi Admin</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="users-table-body" class="divide-y divide-slate-100"></tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                    <div class="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm space-y-3">
+                        <div class="flex items-center justify-between gap-2">
+                            <h3 class="text-sm font-bold text-slate-900">Contoh Firestore Security Rules</h3>
+                            <button type="button" onclick="copyTextById('firestore-rules-code', 'Firestore Rules berhasil disalin!')" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-100 hover:bg-slate-200 text-slate-700 inline-flex items-center gap-1.5">
+                                <i data-lucide="copy" class="w-3.5 h-3.5"></i> Salin Rules
+                            </button>
+                        </div>
+                        <pre id="firestore-rules-code" class="text-[11px] font-mono bg-slate-950 p-4 rounded-xl overflow-x-auto leading-relaxed text-emerald-300">rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Aturan untuk proyek pribadi: kontrol-produksi-workshop
+    // Koleksi: purchase_orders, spks, daily_logs, stations, user_accounts, workshop_settings
+    match /{collectionName}/{docId} {
+      allow read, write: if request.auth != null;
+    }
+  }
+}</pre>
+                    </div>
+                </section>
+            </main>
+        </div>
+    </div>
+
+    <!-- ==================== MODAL-MODAL ==================== -->
+
+    <!-- Modal Form PO -->
+    <div id="po-modal" class="hidden fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl shadow-2xl w-full max-w-2xl max-h-[90vh] flex flex-col overflow-hidden">
+            <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
+                <h3 id="po-modal-title" class="text-base font-extrabold text-slate-900">Tambah PO Baru</h3>
+                <button type="button" onclick="closeModal('po-modal')" class="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100"><i data-lucide="x" class="w-5 h-5"></i></button>
+            </div>
+            <form id="po-form" onsubmit="handlePoSubmit(event)" class="p-5 overflow-y-auto space-y-4">
+                <input type="hidden" id="po-id">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Tanggal PO *</label>
+                        <input type="date" id="po-date" required class="w-full px-3 py-2 text-sm rounded-xl border border-slate-300">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Nomor PO *</label>
+                        <input type="text" id="po-number" required placeholder="Contoh: PO/2026/001" class="w-full px-3 py-2 text-sm rounded-xl border border-slate-300">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Nama Customer *</label>
+                        <input type="text" id="po-customer" required placeholder="PT. Maju Jaya Teknik" class="w-full px-3 py-2 text-sm rounded-xl border border-slate-300">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Nama Item *</label>
+                        <input type="text" id="po-item" required placeholder="Shaft Stainless Ø50" class="w-full px-3 py-2 text-sm rounded-xl border border-slate-300">
+                    </div>
+                    <div class="grid grid-cols-2 gap-2">
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-700 mb-1">Quantity *</label>
+                            <input type="number" id="po-qty" min="1" required value="1" class="w-full px-3 py-2 text-sm rounded-xl border border-slate-300">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-700 mb-1">Satuan</label>
+                            <input type="text" id="po-unit" value="pcs" placeholder="pcs / set" class="w-full px-3 py-2 text-sm rounded-xl border border-slate-300">
+                        </div>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Due Date *</label>
+                        <input type="date" id="po-due-date" required class="w-full px-3 py-2 text-sm rounded-xl border border-slate-300">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Progress (%) — <span id="po-progress-val">0%</span></label>
+                        <input type="range" id="po-progress" min="0" max="100" value="0" oninput="document.getElementById('po-progress-val').textContent=this.value+'%'" class="w-full accent-blue-600">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Status PO</label>
+                        <select id="po-status" class="w-full px-3 py-2 text-sm rounded-xl border border-slate-300 bg-white">
+                            <option value="Baru">Baru</option>
+                            <option value="Proses">Proses</option>
+                            <option value="Parsial">Parsial</option>
+                            <option value="Tertunda">Tertunda</option>
+                            <option value="Selesai">Selesai</option>
+                        </select>
+                    </div>
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Catatan</label>
+                    <textarea id="po-notes" rows="2" placeholder="Spesifikasi material atau instruksi khusus..." class="w-full px-3 py-2 text-sm rounded-xl border border-slate-300"></textarea>
+                </div>
+                <div class="flex justify-end gap-2 pt-2 border-t border-slate-100">
+                    <button type="button" onclick="closeModal('po-modal')" class="px-4 py-2 rounded-xl text-xs font-bold border border-slate-300 text-slate-700 hover:bg-slate-50">Batal</button>
+                    <button type="submit" class="px-4 py-2 rounded-xl text-xs font-bold bg-blue-600 hover:bg-blue-700 text-white">Simpan PO</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Modal Detail PO -->
+    <div id="po-detail-modal" class="hidden fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl shadow-2xl w-full max-w-xl max-h-[90vh] flex flex-col overflow-hidden">
+            <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
+                <h3 class="text-base font-extrabold text-slate-900">Detail Purchase Order</h3>
+                <button type="button" onclick="closeModal('po-detail-modal')" class="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100"><i data-lucide="x" class="w-5 h-5"></i></button>
+            </div>
+            <div id="po-detail-content" class="p-5 overflow-y-auto space-y-4 text-xs"></div>
+        </div>
+    </div>
+
+    <!-- Modal Form SPK -->
+    <div id="spk-modal" class="hidden fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl shadow-2xl w-full max-w-3xl max-h-[92vh] flex flex-col overflow-hidden">
+            <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
+                <h3 id="spk-modal-title" class="text-base font-extrabold text-slate-900">Buat SPK Baru</h3>
+                <button type="button" onclick="closeModal('spk-modal')" class="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100"><i data-lucide="x" class="w-5 h-5"></i></button>
+            </div>
+            <form id="spk-form" onsubmit="handleSpkSubmit(event)" class="p-5 overflow-y-auto space-y-4">
+                <input type="hidden" id="spk-id">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Nomor SPK *</label>
+                        <input type="text" id="spk-number" required placeholder="SPK-2026-001" class="w-full px-3 py-2 text-sm rounded-xl border border-slate-300">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Tautkan ke PO (Opsional)</label>
+                        <select id="spk-po-id" onchange="syncPoInfoToSpk()" class="w-full px-3 py-2 text-sm rounded-xl border border-slate-300 bg-white"></select>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Nama Pekerjaan / Item *</label>
+                        <input type="text" id="spk-title" required placeholder="Bubut & Milling Flange" class="w-full px-3 py-2 text-sm rounded-xl border border-slate-300">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Nama Customer *</label>
+                        <input type="text" id="spk-customer" required placeholder="PT. Karya Mandiri" class="w-full px-3 py-2 text-sm rounded-xl border border-slate-300">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Target Selesai *</label>
+                        <input type="date" id="spk-target-date" required class="w-full px-3 py-2 text-sm rounded-xl border border-slate-300">
+                    </div>
+                    <div class="grid grid-cols-2 gap-2">
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-700 mb-1">Prioritas</label>
+                            <select id="spk-priority" class="w-full px-3 py-2 text-sm rounded-xl border border-slate-300 bg-white">
+                                <option value="Normal">Normal</option>
+                                <option value="Tinggi">Tinggi</option>
+                                <option value="Urgent">Urgent</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-700 mb-1">Status SPK</label>
+                            <select id="spk-status" class="w-full px-3 py-2 text-sm rounded-xl border border-slate-300 bg-white">
+                                <option value="Antrian">Antrian</option>
+                                <option value="Proses">Proses</option>
+                                <option value="QC / Finishing">QC / Finishing</option>
+                                <option value="Selesai">Selesai</option>
+                            </select>
+                        </div>
+                    </div>
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Catatan Teknis</label>
+                    <textarea id="spk-notes" rows="2" placeholder="Toleransi, material, gambar kerja..." class="w-full px-3 py-2 text-sm rounded-xl border border-slate-300"></textarea>
+                </div>
+
+                <!-- Routing Stasiun Dinamis -->
+                <div class="border border-slate-200 rounded-xl p-3 bg-slate-50 space-y-2.5">
+                    <div class="flex items-center justify-between">
+                        <span class="text-xs font-bold text-slate-800">Routing Stasiun Kerja Dinamis</span>
+                        <button type="button" onclick="addRoutingRow()" class="px-2.5 py-1 rounded-lg bg-slate-900 text-white text-[11px] font-bold hover:bg-slate-800 inline-flex items-center gap-1">
+                            <i data-lucide="plus" class="w-3 h-3"></i> Tambah Tahapan
+                        </button>
+                    </div>
+                    <div id="spk-routing-rows" class="space-y-2"></div>
+                </div>
+
+                <div class="flex justify-end gap-2 pt-2 border-t border-slate-100">
+                    <button type="button" onclick="closeModal('spk-modal')" class="px-4 py-2 rounded-xl text-xs font-bold border border-slate-300 text-slate-700 hover:bg-slate-50">Batal</button>
+                    <button type="submit" class="px-4 py-2 rounded-xl text-xs font-bold bg-blue-600 hover:bg-blue-700 text-white">Simpan SPK</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Modal Log Harian -->
+    <div id="log-modal" class="hidden fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl shadow-2xl w-full max-w-lg max-h-[90vh] flex flex-col overflow-hidden">
+            <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
+                <h3 id="log-modal-title" class="text-base font-extrabold text-slate-900">Tambah Log Harian</h3>
+                <button type="button" onclick="closeModal('log-modal')" class="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100"><i data-lucide="x" class="w-5 h-5"></i></button>
+            </div>
+            <form id="log-form" onsubmit="handleLogSubmit(event)" class="p-5 overflow-y-auto space-y-3.5">
+                <input type="hidden" id="log-id">
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Tanggal *</label>
+                        <input type="date" id="log-date" required class="w-full px-3 py-2 text-sm rounded-xl border border-slate-300">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Operator *</label>
+                        <input type="text" id="log-operator" required placeholder="Nama operator" class="w-full px-3 py-2 text-sm rounded-xl border border-slate-300">
+                    </div>
+                </div>
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">SPK Terkait *</label>
+                        <select id="log-spk-id" required class="w-full px-3 py-2 text-sm rounded-xl border border-slate-300 bg-white"></select>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Stasiun Kerja *</label>
+                        <select id="log-station" required class="w-full px-3 py-2 text-sm rounded-xl border border-slate-300 bg-white"></select>
+                    </div>
+                </div>
+                <div class="grid grid-cols-3 gap-3">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Jam Mulai *</label>
+                        <input type="time" id="log-start" required value="08:00" class="w-full px-3 py-2 text-sm rounded-xl border border-slate-300">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Jam Selesai *</label>
+                        <input type="time" id="log-end" required value="12:00" class="w-full px-3 py-2 text-sm rounded-xl border border-slate-300">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Hasil / Qty</label>
+                        <input type="number" id="log-qty" min="0" value="1" class="w-full px-3 py-2 text-sm rounded-xl border border-slate-300">
+                    </div>
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Catatan</label>
+                    <textarea id="log-notes" rows="2" placeholder="Kendala mesin, revisi, dll..." class="w-full px-3 py-2 text-sm rounded-xl border border-slate-300"></textarea>
+                </div>
+                <div class="flex justify-end gap-2 pt-2 border-t border-slate-100">
+                    <button type="button" onclick="closeModal('log-modal')" class="px-4 py-2 rounded-xl text-xs font-bold border border-slate-300 text-slate-700">Batal</button>
+                    <button type="submit" class="px-4 py-2 rounded-xl text-xs font-bold bg-blue-600 hover:bg-blue-700 text-white">Simpan Log</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Modal Stasiun -->
+    <div id="station-modal" class="hidden fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl shadow-2xl w-full max-w-md overflow-hidden">
+            <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
+                <h3 id="station-modal-title" class="text-base font-extrabold text-slate-900">Tambah Stasiun Kerja</h3>
+                <button type="button" onclick="closeModal('station-modal')" class="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100"><i data-lucide="x" class="w-5 h-5"></i></button>
+            </div>
+            <form id="station-form" onsubmit="handleStationSubmit(event)" class="p-5 space-y-4">
+                <input type="hidden" id="station-id">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Nama Stasiun *</label>
+                    <input type="text" id="station-name" required placeholder="Contoh: Bubut 4" class="w-full px-3 py-2 text-sm rounded-xl border border-slate-300">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Kategori</label>
+                    <select id="station-category" class="w-full px-3 py-2 text-sm rounded-xl border border-slate-300 bg-white">
+                        <option value="Bubut">Bubut</option>
+                        <option value="Milling">Milling</option>
+                        <option value="Fabrikasi">Fabrikasi</option>
+                        <option value="Lainnya">Lainnya</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Kapasitas / Deskripsi</label>
+                    <input type="text" id="station-desc" placeholder="Mesin Bubut Konvensional 1.5m" class="w-full px-3 py-2 text-sm rounded-xl border border-slate-300">
+                </div>
+                <div class="flex justify-end gap-2 pt-2 border-t border-slate-100">
+                    <button type="button" onclick="closeModal('station-modal')" class="px-4 py-2 rounded-xl text-xs font-bold border border-slate-300 text-slate-700">Batal</button>
+                    <button type="submit" class="px-4 py-2 rounded-xl text-xs font-bold bg-blue-600 hover:bg-blue-700 text-white">Simpan Stasiun</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Modal Lupa Password -->
+    <div id="forgot-modal" class="hidden fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl shadow-2xl w-full max-w-sm p-6 text-center space-y-4">
+            <div class="w-12 h-12 mx-auto rounded-2xl bg-blue-50 text-blue-600 flex items-center justify-center">
+                <i data-lucide="key-round" class="w-6 h-6"></i>
+            </div>
+            <h3 class="text-base font-extrabold text-slate-900">Lupa Password?</h3>
+            <p class="text-xs text-slate-600 leading-relaxed">Untuk keamanan akun internal, reset password dilakukan oleh <strong>Admin Utama</strong> melalui menu <strong>Kelola Pengguna &amp; Akses</strong>. Silakan hubungi Admin workshop Anda.</p>
+            <button type="button" onclick="closeModal('forgot-modal')" class="w-full py-2.5 rounded-xl bg-slate-900 text-white text-xs font-bold">Mengerti</button>
+        </div>
+    </div>
+
+    <!-- Modal Reset Password oleh Admin -->
+    <div id="reset-pass-modal" class="hidden fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl shadow-2xl w-full max-w-sm overflow-hidden">
+            <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
+                <h3 class="text-base font-extrabold text-slate-900">Reset Password Pengguna</h3>
+                <button type="button" onclick="closeModal('reset-pass-modal')" class="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100"><i data-lucide="x" class="w-5 h-5"></i></button>
+            </div>
+            <form onsubmit="handleAdminResetPassword(event)" class="p-5 space-y-4">
+                <input type="hidden" id="reset-user-id">
+                <p class="text-xs text-slate-600">Atur password baru sementara untuk: <strong id="reset-user-email" class="text-slate-900"></strong></p>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Password Baru (min. 6 karakter)</label>
+                    <input type="text" id="reset-new-password" required minlength="6" placeholder="Contoh: Workshop123" class="w-full px-3 py-2 text-sm rounded-xl border border-slate-300 font-mono">
+                </div>
+                <div class="flex justify-end gap-2">
+                    <button type="button" onclick="closeModal('reset-pass-modal')" class="px-4 py-2 rounded-xl text-xs font-bold border border-slate-300 text-slate-700">Batal</button>
+                    <button type="submit" class="px-4 py-2 rounded-xl text-xs font-bold bg-blue-600 text-white hover:bg-blue-700">Simpan Password</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Modal Paket GitHub PWA -->
+    <div id="pwa-modal" class="hidden fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl shadow-2xl w-full max-w-lg max-h-[90vh] flex flex-col overflow-hidden">
+            <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
+                <div class="flex items-center gap-2">
+                    <i data-lucide="package" class="w-5 h-5 text-blue-600"></i>
+                    <h3 class="text-base font-extrabold text-slate-900">Paket GitHub Pages PWA</h3>
+                </div>
+                <button type="button" onclick="closeModal('pwa-modal')" class="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100"><i data-lucide="x" class="w-5 h-5"></i></button>
+            </div>
+            <div class="p-5 overflow-y-auto space-y-4 text-xs">
+                <div class="flex items-center gap-4 p-3 rounded-xl bg-slate-50 border border-slate-200">
+                    <canvas id="pwa-preview-canvas" width="64" height="64" class="w-16 h-16 rounded-2xl shadow-md shrink-0"></canvas>
+                    <div>
+                        <div class="font-bold text-slate-900 text-sm">KontrolProduksi PWA</div>
+                        <p class="text-slate-600 mt-0.5">Unduh 4 file pendamping ini lalu upload sejajar dengan <code>index.html</code> di root repositori GitHub Anda.</p>
+                    </div>
+                </div>
+                <div class="grid grid-cols-2 gap-2">
+                    <button type="button" onclick="downloadPwaIcon(192)" class="px-3 py-2 rounded-xl border border-slate-200 hover:bg-slate-50 font-semibold text-slate-700 inline-flex items-center justify-center gap-1.5">
+                        <i data-lucide="image" class="w-3.5 h-3.5"></i> icon-192.png
+                    </button>
+                    <button type="button" onclick="downloadPwaIcon(512)" class="px-3 py-2 rounded-xl border border-slate-200 hover:bg-slate-50 font-semibold text-slate-700 inline-flex items-center justify-center gap-1.5">
+                        <i data-lucide="image" class="w-3.5 h-3.5"></i> icon-512.png
+                    </button>
+                    <button type="button" onclick="downloadManifest()" class="px-3 py-2 rounded-xl border border-slate-200 hover:bg-slate-50 font-semibold text-slate-700 inline-flex items-center justify-center gap-1.5">
+                        <i data-lucide="file-json" class="w-3.5 h-3.5"></i> manifest.json
+                    </button>
+                    <button type="button" onclick="downloadServiceWorker()" class="px-3 py-2 rounded-xl border border-slate-200 hover:bg-slate-50 font-semibold text-slate-700 inline-flex items-center justify-center gap-1.5">
+                        <i data-lucide="file-code" class="w-3.5 h-3.5"></i> sw.js
+                    </button>
+                </div>
+                <button type="button" onclick="downloadAllPwaFiles()" class="w-full py-2.5 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold shadow-sm flex items-center justify-center gap-2">
+                    <i data-lucide="download" class="w-4 h-4"></i>
+                    <span>Unduh Semua 4 File Pendamping</span>
+                </button>
+                <p class="text-[11px] text-slate-500">Catatan: Jika browser meminta izin <em>Download multiple files</em>, klik <strong>Izinkan / Allow</strong>. Strategi <code>sw.js</code> menggunakan <em>network-first</em> untuk HTML agar pembaruan di GitHub Pages langsung terlihat.</p>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal Konfirmasi Custom (pengganti confirm()) -->
+    <div id="confirm-modal" class="hidden fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl shadow-2xl w-full max-w-sm p-6 space-y-4">
+            <h3 id="confirm-title" class="text-base font-extrabold text-slate-900">Konfirmasi</h3>
+            <p id="confirm-message" class="text-xs text-slate-600 leading-relaxed"></p>
+            <div class="flex justify-end gap-2">
+                <button type="button" onclick="resolveConfirm(false)" class="px-4 py-2 rounded-xl text-xs font-bold border border-slate-300 text-slate-700">Batal</button>
+                <button type="button" id="confirm-ok-btn" onclick="resolveConfirm(true)" class="px-4 py-2 rounded-xl text-xs font-bold bg-rose-600 hover:bg-rose-700 text-white">Ya, Lanjutkan</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Toast Notification Container -->
+    <div id="toast-container" class="fixed bottom-4 right-4 z-[60] space-y-2 no-print"></div>
+
+    <!-- Area Cetak A4 -->
+    <div id="print-area"></div>
+
+    <!-- ==================== SATU SCRIPT UTAMA (FIREBASE + LOGIKA APLIKASI) ==================== -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import {
+            getFirestore, collection, doc, getDoc, getDocs, setDoc, updateDoc, deleteDoc,
+            onSnapshot, runTransaction
+        } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
         // ==========================================================
         // KONFIGURASI FIREBASE PRIBADI (PROYEK: kontrol-produksi-workshop)
-        // Konfigurasi ini sudah terpasang langsung agar sinkron real-time
-        // di HP & Windows saat di-deploy ke GitHub Pages.
         // ==========================================================
         const MANUAL_APP_ID = 'workshop-produksi';
         const MANUAL_FIREBASE_CONFIG = {
@@ -27,7 +1047,6 @@
             messagingSenderId: "212505164972",
             appId: "1:212505164972:web:f0cf70db20628f70bdb309"
         };
-
         const hasManualConfig = !!(MANUAL_FIREBASE_CONFIG.apiKey && MANUAL_FIREBASE_CONFIG.projectId);
         const appId = hasManualConfig
             ? MANUAL_APP_ID
@@ -36,36 +1055,216 @@
             ? MANUAL_FIREBASE_CONFIG
             : (typeof __firebase_config !== 'undefined' ? JSON.parse(__firebase_config) : MANUAL_FIREBASE_CONFIG);
 
-        let app = null;
-        let auth = null;
-        let db = null;
-        const isFirebaseConfigured = !!(firebaseConfig && firebaseConfig.apiKey && firebaseConfig.projectId);
+        const app = initializeApp(firebaseConfig);
+        const auth = getAuth(app);
+        const db = getFirestore(app);
 
-        if (isFirebaseConfigured) {
-            app = initializeApp(firebaseConfig);
-            auth = getAuth(app);
-            db = getFirestore(app);
-        }
-
-        // Helper path koleksi Cloud Firestore (langsung top-level saat memakai MANUAL_FIREBASE_CONFIG)
+        // Path koleksi: top-level saat MANUAL_FIREBASE_CONFIG aktif
         const colRef = (name) => hasManualConfig
             ? collection(db, name)
             : collection(db, 'artifacts', appId, 'public', 'data', name);
         const docRef = (name, id) => hasManualConfig
             ? doc(db, name, id)
             : doc(db, 'artifacts', appId, 'public', 'data', name, id);
-<!-- ... existing code ... -->
-        async function initFirebaseConnection() {
-            if (!isFirebaseConfigured) {
-                document.getElementById('auth-checking').classList.add('hidden');
-                document.getElementById('auth-config-missing').classList.remove('hidden');
-                setSyncState('error', 'Konfigurasi Firebase belum diisi.');
-                lucide.createIcons();
-                return;
+
+        // ==========================================================
+        // STATE APLIKASI
+        // ==========================================================
+        const SESSION_KEY = 'kp_user_session_v1';
+        const state = {
+            authReady: false,
+            currentUser: null,
+            activeTab: 'dashboard',
+            kanbanMode: 'status',
+            pos: [],
+            spks: [],
+            logs: [],
+            stations: [],
+            users: [],
+            unsubs: [],
+            userUnsub: null,
+            charts: { status: null, station: null },
+            deferredInstallPrompt: null,
+            confirmResolver: null
+        };
+
+        const DEFAULT_STATIONS = [
+            { id: 'st-bubut-1', name: 'Bubut 1', category: 'Bubut', description: 'Mesin Bubut Konvensional A' },
+            { id: 'st-bubut-2', name: 'Bubut 2', category: 'Bubut', description: 'Mesin Bubut Konvensional B' },
+            { id: 'st-bubut-3', name: 'Bubut 3', category: 'Bubut', description: 'Mesin Bubut Presisi' },
+            { id: 'st-milling-1', name: 'Milling 1', category: 'Milling', description: 'Mesin Milling Vertikal A' },
+            { id: 'st-milling-2', name: 'Milling 2', category: 'Milling', description: 'Mesin Milling Vertikal B' },
+            { id: 'st-milling-3', name: 'Milling 3', category: 'Milling', description: 'Mesin Milling Universal' },
+            { id: 'st-fab-1', name: 'Tim Fabrikasi 1', category: 'Fabrikasi', description: 'Las, Potong & Assembly A' },
+            { id: 'st-fab-2', name: 'Tim Fabrikasi 2', category: 'Fabrikasi', description: 'Las, Potong & Assembly B' }
+        ];
+
+        // ==========================================================
+        // UTILITAS UMUM & KEAMANAN
+        // ==========================================================
+        const escapeHtml = (str) => String(str ?? '')
+            .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+
+        const uid = (prefix = 'id') => `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+
+        const todayISO = () => new Date().toISOString().split('T')[0];
+
+        const formatDateID = (iso) => {
+            if (!iso) return '-';
+            const d = new Date(iso.length === 10 ? iso + 'T00:00:00' : iso);
+            if (isNaN(d.getTime())) return iso;
+            return d.toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' });
+        };
+
+        const formatDateTimeID = (iso) => {
+            if (!iso) return '-';
+            const d = new Date(iso);
+            if (isNaN(d.getTime())) return iso;
+            return d.toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+        };
+
+        const calcDurationMinutes = (start, end) => {
+            if (!start || !end) return 0;
+            const [sh, sm] = start.split(':').map(Number);
+            const [eh, em] = end.split(':').map(Number);
+            let diff = (eh * 60 + em) - (sh * 60 + sm);
+            if (diff < 0) diff += 24 * 60;
+            return diff;
+        };
+
+        const formatDuration = (mins) => {
+            const h = Math.floor(mins / 60);
+            const m = mins % 60;
+            return h > 0 ? `${h}j ${m}m` : `${m}m`;
+        };
+
+        const isAdmin = () => state.currentUser?.role === 'admin';
+
+        function requireAdmin() {
+            if (!isAdmin()) {
+                showToast('Akses ditolak: Hanya Admin yang dapat mengubah data.', 'error');
+                return false;
             }
+            return true;
+        }
+
+        function showToast(msg, type = 'info') {
+            const container = document.getElementById('toast-container');
+            const colors = {
+                success: 'bg-emerald-600 text-white border-emerald-700',
+                error: 'bg-rose-600 text-white border-rose-700',
+                info: 'bg-slate-900 text-white border-slate-700'
+            };
+            const el = document.createElement('div');
+            el.className = `px-4 py-2.5 rounded-xl shadow-lg border text-xs font-semibold flex items-center gap-2 transition-all ${colors[type] || colors.info}`;
+            el.textContent = msg;
+            container.appendChild(el);
+            setTimeout(() => { el.style.opacity = '0'; setTimeout(() => el.remove(), 300); }, 3200);
+        }
+
+        function openConfirm(title, message) {
+            document.getElementById('confirm-title').textContent = title;
+            document.getElementById('confirm-message').textContent = message;
+            document.getElementById('confirm-modal').classList.remove('hidden');
+            return new Promise((resolve) => { state.confirmResolver = resolve; });
+        }
+
+        window.resolveConfirm = (result) => {
+            document.getElementById('confirm-modal').classList.add('hidden');
+            if (state.confirmResolver) {
+                state.confirmResolver(result);
+                state.confirmResolver = null;
+            }
+        };
+
+        window.closeModal = (id) => document.getElementById(id)?.classList.add('hidden');
+
+        window.copyTextById = async (id, successMsg) => {
+            const txt = document.getElementById(id)?.textContent || '';
+            try {
+                await navigator.clipboard.writeText(txt);
+                showToast(successMsg || 'Teks disalin!', 'success');
+            } catch {
+                const ta = document.createElement('textarea');
+                ta.value = txt;
+                document.body.appendChild(ta);
+                ta.select();
+                document.execCommand('copy');
+                ta.remove();
+                showToast(successMsg || 'Teks disalin!', 'success');
+            }
+        };
+
+        // Hashing password SHA-256 + random salt (Web Crypto API)
+        async function generateSalt() {
+            const arr = new Uint8Array(16);
+            crypto.getRandomValues(arr);
+            return Array.from(arr).map(b => b.toString(16).padStart(2, '0')).join('');
+        }
+
+        async function hashPassword(password, salt) {
+            const enc = new TextEncoder().encode(`${salt}:${password}`);
+            const buf = await crypto.subtle.digest('SHA-256', enc);
+            return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, '0')).join('');
+        }
+
+        // ==========================================================
+        // STATUS SINKRONISASI & KONEKSI FIREBASE
+        // ==========================================================
+        function setSyncState(mode, text) {
+            const btn = document.getElementById('sync-indicator');
+            const authDot = document.getElementById('auth-sync-dot');
+            const authLbl = document.getElementById('auth-sync-label');
+
+            if (mode === 'live') {
+                btn.className = 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold border bg-emerald-50 text-emerald-700 border-emerald-200';
+                btn.innerHTML = '<span class="w-2 h-2 rounded-full bg-emerald-500"></span><span class="hidden sm:inline">Live Sync</span>';
+                authDot.className = 'w-2 h-2 rounded-full bg-emerald-400';
+                authLbl.textContent = 'Terhubung • ' + firebaseConfig.projectId;
+            } else if (mode === 'error') {
+                btn.className = 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold border bg-rose-50 text-rose-700 border-rose-200';
+                btn.innerHTML = '<span class="w-2 h-2 rounded-full bg-rose-500"></span><span class="hidden sm:inline">Error</span>';
+                authDot.className = 'w-2 h-2 rounded-full bg-rose-400';
+                authLbl.textContent = text || 'Gagal terhubung';
+            } else {
+                btn.className = 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold border bg-amber-50 text-amber-700 border-amber-200';
+                btn.innerHTML = '<span class="w-2 h-2 rounded-full bg-amber-500 animate-pulse"></span><span class="hidden sm:inline">Menyambung...</span>';
+                authDot.className = 'w-2 h-2 rounded-full bg-amber-400 animate-pulse';
+                authLbl.textContent = text || 'Menyambung...';
+            }
+        }
+
+        function showAuthAlert(msg, isSuccess = false) {
+            const box = document.getElementById('auth-alert');
+            box.textContent = msg;
+            box.className = `mb-4 p-3 rounded-xl text-xs font-medium border ${isSuccess
+                ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                : 'bg-rose-50 border-rose-200 text-rose-700'}`;
+            box.classList.remove('hidden');
+        }
+
+        function hideAuthAlert() {
+            document.getElementById('auth-alert').classList.add('hidden');
+        }
+
+        function translateFirebaseError(err) {
+            if (err?.code === 'auth/operation-not-allowed') {
+                return 'Aktifkan metode login Anonymous di Firebase Console → Authentication → Sign-in method → Anonymous → Enable.';
+            }
+            if (err?.code === 'auth/unauthorized-domain') {
+                return 'Domain belum diizinkan. Tambahkan domain GitHub Anda (contoh: aseptoni17-maker.github.io) di Firebase Console → Authentication → Settings → Authorized domains.';
+            }
+            if (err?.code === 'permission-denied') {
+                return 'Akses Firestore ditolak (permission-denied). Pastikan Firestore Rules mengizinkan read/write untuk request.auth != null.';
+            }
+            return err?.message || 'Terjadi kesalahan koneksi ke Firebase.';
+        }
+
+        async function initFirebaseConnection() {
             const projBadge = document.getElementById('header-project-badge');
             if (projBadge) {
-                projBadge.innerHTML = `<i data-lucide="database" class="w-3 h-3 text-industrial-700"></i><span>${escapeHtml(firebaseConfig.projectId)}</span>`;
+                projBadge.innerHTML = `<i data-lucide="database" class="w-3 h-3 text-slate-700"></i><span>${escapeHtml(firebaseConfig.projectId)}</span>`;
             }
             setSyncState('connecting', 'Menghubungkan ke Cloud Firestore...');
             try {
@@ -76,35 +1275,1475 @@
                 }
                 state.authReady = true;
                 setSyncState('live');
-                startUserAccountWatcher();
+                await checkFirstUserHint();
                 await restoreSessionIfExists();
             } catch (err) {
-                console.error('Koneksi Firebase latar belakang gagal:', err);
-                setSyncState('error', 'Perlu setup Firebase Console.');
+                console.error('Firebase init error:', err);
+                setSyncState('error', 'Perlu setup Firebase Console');
                 document.getElementById('auth-checking').classList.add('hidden');
                 document.getElementById('auth-forms-wrapper').classList.remove('hidden');
-
-                let helpMsg = 'Tidak dapat terhubung ke Cloud Firestore.';
-                if (err.code === 'auth/operation-not-allowed') {
-                    helpMsg = 'Aktifkan metode login Anonymous di Firebase Console → Authentication → Sign-in method → Anonymous → Enable.';
-                } else if (err.code === 'auth/unauthorized-domain') {
-                    helpMsg = 'Domain belum diizinkan. Tambahkan domain GitHub Anda (contoh: username.github.io) di Firebase Console → Authentication → Settings → Authorized domains.';
-                } else if (err.code === 'permission-denied') {
-                    helpMsg = 'Akses Firestore ditolak (permission-denied). Pastikan Rules Firestore mengizinkan read/write untuk request.auth != null.';
-                }
-                showAuthAlert(helpMsg);
+                showAuthAlert(translateFirebaseError(err));
             }
             lucide.createIcons();
         }
-<!-- ... existing code ... -->
-                                <pre id="firestore-rules-code" class="text-[11px] font-mono bg-slate-950 p-4 rounded-xl overflow-x-auto leading-relaxed text-emerald-300">rules_version = '2';
-service cloud.firestore {
-  match /databases/{database}/documents {
-    // Aturan untuk proyek pribadi: kontrol-produksi-workshop
-    // Koleksi: purchase_orders, spks, daily_logs, stations, user_accounts, workshop_settings
-    match /{collectionName}/{docId} {
-      allow read, write: if request.auth != null;
-    }
+
+        window.reconnectSyncIfNeeded = async () => {
+            if (!state.authReady) await initFirebaseConnection();
+            else showToast('Koneksi Cloud Firestore aktif (Live Sync).', 'success');
+        };
+
+        async function checkFirstUserHint() {
+            try {
+                const accessSnap = await getDoc(docRef('workshop_settings', 'access'));
+                if (!accessSnap.exists() || !accessSnap.data()?.initialized) {
+                    document.getElementById('first-user-hint')?.classList.remove('hidden');
+                }
+            } catch {
+                // diamkan
+            }
+        }
+
+        // ==========================================================
+        // AUTENTIKASI & MANAJEMEN SESI (user_accounts)
+        // ==========================================================
+        window.switchAuthTab = (tab) => {
+            hideAuthAlert();
+            const isLogin = tab === 'login';
+            document.getElementById('login-form').classList.toggle('hidden', !isLogin);
+            document.getElementById('register-form').classList.toggle('hidden', isLogin);
+            document.getElementById('tab-btn-login').className = isLogin
+                ? 'py-2 text-xs font-bold rounded-lg transition bg-white text-slate-900 shadow-sm'
+                : 'py-2 text-xs font-bold rounded-lg transition text-slate-500 hover:text-slate-700';
+            document.getElementById('tab-btn-register').className = !isLogin
+                ? 'py-2 text-xs font-bold rounded-lg transition bg-white text-slate-900 shadow-sm'
+                : 'py-2 text-xs font-bold rounded-lg transition text-slate-500 hover:text-slate-700';
+        };
+
+        window.openForgotModal = () => document.getElementById('forgot-modal').classList.remove('hidden');
+
+        async function seedInitialDataIfEmpty() {
+            const stSnap = await getDocs(colRef('stations'));
+            if (stSnap.empty) {
+                for (const st of DEFAULT_STATIONS) {
+                    await setDoc(docRef('stations', st.id), st);
+                }
+            }
+            const poSnap = await getDocs(colRef('purchase_orders'));
+            if (poSnap.empty) {
+                const dToday = todayISO();
+                const dPlus7 = new Date(Date.now() + 7 * 86400000).toISOString().split('T')[0];
+                const dPlus14 = new Date(Date.now() + 14 * 86400000).toISOString().split('T')[0];
+                await setDoc(docRef('purchase_orders', 'po_demo_1'), {
+                    id: 'po_demo_1', date: dToday, poNumber: 'PO/2026/001',
+                    customer: 'PT. Sinar Baja Mandiri', itemName: 'Shaft Stainless Ø50 x 600mm',
+                    qty: 12, unit: 'pcs', dueDate: dPlus7, progress: 45, status: 'Proses',
+                    notes: 'Toleransi h7, finishing halus.', createdAt: new Date().toISOString()
+                });
+                await setDoc(docRef('purchase_orders', 'po_demo_2'), {
+                    id: 'po_demo_2', date: dToday, poNumber: 'PO/2026/002',
+                    customer: 'CV. Teknik Nusantara', itemName: 'Rangka Conveyor Heavy Duty',
+                    qty: 2, unit: 'set', dueDate: dPlus14, progress: 15, status: 'Baru',
+                    notes: 'Cat epoxy abu-abu industri.', createdAt: new Date().toISOString()
+                });
+            }
+            const spkSnap = await getDocs(colRef('spks'));
+            if (spkSnap.empty) {
+                const dPlus5 = new Date(Date.now() + 5 * 86400000).toISOString().split('T')[0];
+                await setDoc(docRef('spks', 'spk_demo_1'), {
+                    id: 'spk_demo_1', spkNumber: 'SPK-2026-001', poId: 'po_demo_1', poNumber: 'PO/2026/001',
+                    title: 'Bubut & Keyway Shaft Stainless', customer: 'PT. Sinar Baja Mandiri',
+                    targetDate: dPlus5, priority: 'Tinggi', status: 'Proses', progress: 50,
+                    notes: 'Cek kerataan dengan dial indicator.',
+                    routing: [
+                        { station: 'Bubut 1', note: 'Turning Ø50', status: 'Selesai' },
+                        { station: 'Milling 1', note: 'Keyway 14x9', status: 'Proses' }
+                    ],
+                    createdAt: new Date().toISOString()
+                });
+            }
+        }
+
+        window.handleRegister = async (e) => {
+            e.preventDefault();
+            hideAuthAlert();
+            const name = document.getElementById('reg-name').value.trim();
+            const email = document.getElementById('reg-email').value.trim().toLowerCase();
+            const pass = document.getElementById('reg-password').value;
+            const confirmPass = document.getElementById('reg-password-confirm').value;
+
+            if (pass !== confirmPass) {
+                showAuthAlert('Konfirmasi password tidak cocok.');
+                return;
+            }
+            const btn = document.getElementById('btn-register-submit');
+            btn.disabled = true;
+            try {
+                // Cek duplikasi email
+                const usersSnap = await getDocs(colRef('user_accounts'));
+                const exists = usersSnap.docs.some(d => (d.data().email || '').toLowerCase() === email);
+                if (exists) {
+                    showAuthAlert('Email sudah terdaftar. Silakan gunakan tab Masuk.');
+                    return;
+                }
+
+                // Transaksi atomik penentuan Admin pertama
+                const userId = uid('usr');
+                const salt = await generateSalt();
+                const passwordHash = await hashPassword(pass, salt);
+                let assignedRole = 'viewer';
+
+                await runTransaction(db, async (tx) => {
+                    const accessDocRef = docRef('workshop_settings', 'access');
+                    const accessDoc = await tx.get(accessDocRef);
+                    if (!accessDoc.exists() || !accessDoc.data()?.initialized) {
+                        assignedRole = 'admin';
+                        tx.set(accessDocRef, {
+                            initialized: true,
+                            primaryAdminId: userId,
+                            primaryAdminEmail: email,
+                            createdAt: new Date().toISOString()
+                        });
+                    }
+                    tx.set(docRef('user_accounts', userId), {
+                        id: userId, name, email, role: assignedRole,
+                        salt, passwordHash, createdAt: new Date().toISOString()
+                    });
+                });
+
+                if (assignedRole === 'admin') {
+                    await seedInitialDataIfEmpty();
+                }
+
+                const sessionUser = { id: userId, name, email, role: assignedRole };
+                saveSessionAndEnter(sessionUser);
+                showToast(
+                    assignedRole === 'admin'
+                        ? 'Selamat datang! Akun pertama otomatis menjadi Admin Utama.'
+                        : 'Pendaftaran berhasil sebagai Viewer (Hanya Lihat).',
+                    'success'
+                );
+            } catch (err) {
+                console.error('Register error:', err);
+                showAuthAlert(translateFirebaseError(err));
+            } finally {
+                btn.disabled = false;
+            }
+        };
+
+        window.handleLogin = async (e) => {
+            e.preventDefault();
+            hideAuthAlert();
+            const email = document.getElementById('login-email').value.trim().toLowerCase();
+            const pass = document.getElementById('login-password').value;
+
+            const btn = document.getElementById('btn-login-submit');
+            btn.disabled = true;
+            try {
+                const usersSnap = await getDocs(colRef('user_accounts'));
+                const matchedDoc = usersSnap.docs.find(d => (d.data().email || '').toLowerCase() === email);
+                if (!matchedDoc) {
+                    showAuthAlert('Email tidak ditemukan. Silakan daftar akun baru terlebih dahulu.');
+                    return;
+                }
+                const u = matchedDoc.data();
+                const computed = await hashPassword(pass, u.salt);
+                if (computed !== u.passwordHash) {
+                    showAuthAlert('Password salah. Silakan coba lagi atau hubungi Admin.');
+                    return;
+                }
+                saveSessionAndEnter({ id: u.id, name: u.name, email: u.email, role: u.role });
+                showToast(`Selamat datang kembali, ${u.name}!`, 'success');
+            } catch (err) {
+                console.error('Login error:', err);
+                showAuthAlert(translateFirebaseError(err));
+            } finally {
+                btn.disabled = false;
+            }
+        };
+
+        function saveSessionAndEnter(user) {
+            state.currentUser = user;
+            localStorage.setItem(SESSION_KEY, JSON.stringify({ id: user.id, email: user.email }));
+            enterAppShell();
+        }
+
+        async function restoreSessionIfExists() {
+            const raw = localStorage.getItem(SESSION_KEY);
+            if (!raw) {
+                document.getElementById('auth-checking').classList.add('hidden');
+                document.getElementById('auth-forms-wrapper').classList.remove('hidden');
+                return;
+            }
+            try {
+                const saved = JSON.parse(raw);
+                const snap = await getDoc(docRef('user_accounts', saved.id));
+                if (snap.exists()) {
+                    const u = snap.data();
+                    state.currentUser = { id: u.id, name: u.name, email: u.email, role: u.role };
+                    enterAppShell();
+                    return;
+                }
+            } catch (err) {
+                console.error('Restore session error:', err);
+            }
+            localStorage.removeItem(SESSION_KEY);
+            document.getElementById('auth-checking').classList.add('hidden');
+            document.getElementById('auth-forms-wrapper').classList.remove('hidden');
+        }
+
+        window.handleLogout = () => {
+            localStorage.removeItem(SESSION_KEY);
+            state.unsubs.forEach(fn => fn());
+            state.unsubs = [];
+            if (state.userUnsub) { state.userUnsub(); state.userUnsub = null; }
+            state.currentUser = null;
+            document.getElementById('app-shell').classList.add('hidden');
+            document.getElementById('auth-screen').classList.remove('hidden');
+            document.getElementById('auth-checking').classList.add('hidden');
+            document.getElementById('auth-forms-wrapper').classList.remove('hidden');
+            document.getElementById('login-password').value = '';
+            hideAuthAlert();
+            lucide.createIcons();
+        };
+
+        function applyRoleUI() {
+            const admin = isAdmin();
+            document.getElementById('user-display-name').textContent = state.currentUser?.name || 'User';
+            const roleBadge = document.getElementById('user-role-badge');
+            roleBadge.textContent = admin ? 'ADMIN' : 'VIEWER';
+            roleBadge.className = admin
+                ? 'inline-block text-[10px] font-bold px-1.5 py-0.5 rounded bg-blue-100 text-blue-700 uppercase'
+                : 'inline-block text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 uppercase';
+            document.getElementById('sidebar-role-text').textContent = admin ? 'Admin (Akses Penuh)' : 'Viewer (Hanya Lihat)';
+            document.getElementById('viewer-banner').classList.toggle('hidden', admin);
+
+            document.querySelectorAll('.admin-only').forEach(el => {
+                el.classList.toggle('hidden', !admin);
+            });
+        }
+
+        function enterAppShell() {
+            document.getElementById('auth-screen').classList.add('hidden');
+            document.getElementById('app-shell').classList.remove('hidden');
+            applyRoleUI();
+            startRealtimeSubscriptions();
+            switchTab('dashboard');
+            lucide.createIcons();
+        }
+
+        // ==========================================================
+        // SINKRONISASI REAL-TIME FIRESTORE (onSnapshot)
+        // ==========================================================
+        function startRealtimeSubscriptions() {
+            state.unsubs.forEach(fn => fn());
+            state.unsubs = [];
+
+            const onErr = (label) => (err) => {
+                console.error(`Snapshot error (${label}):`, err);
+                setSyncState('error', 'Akses ditolak');
+            };
+
+            state.unsubs.push(onSnapshot(colRef('purchase_orders'), (snap) => {
+                state.pos = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+                renderAll();
+            }, onErr('purchase_orders')));
+
+            state.unsubs.push(onSnapshot(colRef('spks'), (snap) => {
+                state.spks = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+                renderAll();
+            }, onErr('spks')));
+
+            state.unsubs.push(onSnapshot(colRef('daily_logs'), (snap) => {
+                state.logs = snap.docs.map(d => ({ id: d.id, ...d.data() }))
+                    .sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+                renderLogsTable();
+            }, onErr('daily_logs')));
+
+            state.unsubs.push(onSnapshot(colRef('stations'), (snap) => {
+                state.stations = snap.docs.map(d => ({ id: d.id, ...d.data() }))
+                    .sort((a, b) => (a.name || '').localeCompare(b.name || ''));
+                renderAll();
+            }, onErr('stations')));
+
+            state.unsubs.push(onSnapshot(colRef('user_accounts'), (snap) => {
+                state.users = snap.docs.map(d => ({ id: d.id, ...d.data() }))
+                    .sort((a, b) => (a.createdAt || '').localeCompare(b.createdAt || ''));
+                const me = state.users.find(u => u.id === state.currentUser?.id);
+                if (me && me.role !== state.currentUser.role) {
+                    state.currentUser.role = me.role;
+                    applyRoleUI();
+                    renderAll();
+                    showToast(`Peran akun Anda diperbarui menjadi: ${me.role.toUpperCase()}`, 'info');
+                }
+                renderUsersTable();
+            }, onErr('user_accounts')));
+        }
+
+        function renderAll() {
+            renderDashboard();
+            renderPoTable();
+            renderSpkTable();
+            renderKanban();
+            renderLogsTable();
+            renderStationsMaster();
+            renderUsersTable();
+            lucide.createIcons();
+        }
+
+        // ==========================================================
+        // NAVIGASI TAB
+        // ==========================================================
+        window.toggleMobileMenu = (force) => {
+            const sidebar = document.getElementById('sidebar-nav');
+            const backdrop = document.getElementById('sidebar-backdrop');
+            const isOpen = !sidebar.classList.contains('-translate-x-full');
+            const open = typeof force === 'boolean' ? force : !isOpen;
+            sidebar.classList.toggle('-translate-x-full', !open);
+            backdrop.classList.toggle('hidden', !open);
+        };
+
+        window.switchTab = (tab) => {
+            state.activeTab = tab;
+            document.querySelectorAll('.tab-panel').forEach(p => p.classList.add('hidden'));
+            document.getElementById(`tab-${tab}`)?.classList.remove('hidden');
+
+            document.querySelectorAll('.nav-btn').forEach(btn => {
+                const active = btn.dataset.tab === tab;
+                btn.className = active
+                    ? 'nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold transition bg-blue-600 text-white shadow-sm'
+                    : 'nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold transition text-slate-300 hover:bg-slate-800 hover:text-white';
+            });
+            toggleMobileMenu(false);
+            if (tab === 'dashboard') renderDashboard();
+            lucide.createIcons();
+        };
+
+        // ==========================================================
+        // 1. RENDER DASHBOARD
+        // ==========================================================
+        function statusBadgePo(status) {
+            const map = {
+                'Baru': 'bg-slate-100 text-slate-700 border-slate-200',
+                'Proses': 'bg-blue-50 text-blue-700 border-blue-200',
+                'Parsial': 'bg-indigo-50 text-indigo-700 border-indigo-200',
+                'Tertunda': 'bg-amber-50 text-amber-700 border-amber-200',
+                'Selesai': 'bg-emerald-50 text-emerald-700 border-emerald-200'
+            };
+            return `<span class="inline-block px-2 py-0.5 rounded-full text-[10px] font-bold border ${map[status] || map['Baru']}">${escapeHtml(status || 'Baru')}</span>`;
+        }
+
+        function statusBadgeSpk(status) {
+            const map = {
+                'Antrian': 'bg-slate-100 text-slate-700 border-slate-200',
+                'Proses': 'bg-blue-50 text-blue-700 border-blue-200',
+                'QC / Finishing': 'bg-amber-50 text-amber-700 border-amber-200',
+                'Selesai': 'bg-emerald-50 text-emerald-700 border-emerald-200'
+            };
+            return `<span class="inline-block px-2 py-0.5 rounded-full text-[10px] font-bold border ${map[status] || map['Antrian']}">${escapeHtml(status || 'Antrian')}</span>`;
+        }
+
+        function progressBar(val) {
+            const pct = Math.max(0, Math.min(100, Number(val) || 0));
+            const color = pct >= 100 ? 'bg-emerald-500' : pct >= 50 ? 'bg-blue-600' : pct > 0 ? 'bg-amber-500' : 'bg-slate-300';
+            return `<div class="flex items-center gap-2"><div class="flex-1 h-2 bg-slate-100 rounded-full overflow-hidden"><div class="h-full ${color} rounded-full transition-all" style="width:${pct}%"></div></div><span class="text-[11px] font-bold text-slate-700 w-9 text-right">${pct}%</span></div>`;
+        }
+
+        function renderDashboard() {
+            const today = todayISO();
+            const totalPo = state.pos.length;
+            const donePo = state.pos.filter(p => p.status === 'Selesai').length;
+            const activePo = totalPo - donePo;
+            const latePo = state.pos.filter(p => p.status !== 'Selesai' && p.dueDate && p.dueDate < today).length;
+            const avgPo = totalPo ? Math.round(state.pos.reduce((s, p) => s + (Number(p.progress) || 0), 0) / totalPo) : 0;
+
+            const totalSpk = state.spks.length;
+            const doneSpk = state.spks.filter(s => s.status === 'Selesai').length;
+            const queueSpk = state.spks.filter(s => s.status === 'Antrian').length;
+            const procSpk = state.spks.filter(s => s.status === 'Proses').length;
+            const qcSpk = state.spks.filter(s => s.status === 'QC / Finishing').length;
+
+            document.getElementById('kpi-total-po').textContent = totalPo;
+            document.getElementById('kpi-po-sub').textContent = `${activePo} aktif • ${latePo} terlambat`;
+            document.getElementById('kpi-done-po').textContent = donePo;
+            document.getElementById('kpi-done-po-sub').textContent = `Rata-rata progres ${avgPo}%`;
+            document.getElementById('kpi-total-spk').textContent = totalSpk;
+            document.getElementById('kpi-spk-sub').textContent = `${queueSpk} antrian • ${procSpk} proses`;
+            document.getElementById('kpi-done-spk').textContent = doneSpk;
+            document.getElementById('kpi-done-spk-sub').textContent = `${qcSpk} QC / Finishing`;
+
+            // Hitung beban per stasiun
+            const stList = state.stations.length ? state.stations : DEFAULT_STATIONS;
+            const stationCounts = {};
+            stList.forEach(st => { stationCounts[st.name] = 0; });
+            state.spks.forEach(spk => {
+                if (spk.status === 'Selesai') return;
+                (spk.routing || []).forEach(r => {
+                    if (r.status !== 'Selesai' && r.station) {
+                        stationCounts[r.station] = (stationCounts[r.station] || 0) + 1;
+                    }
+                });
+            });
+
+            // Grid stasiun
+            document.getElementById('dashboard-stations-grid').innerHTML = stList.map(st => {
+                const load = stationCounts[st.name] || 0;
+                const badge = load === 0
+                    ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                    : load <= 2
+                        ? 'bg-blue-50 text-blue-700 border-blue-200'
+                        : 'bg-rose-50 text-rose-700 border-rose-200';
+                const label = load === 0 ? 'Idle' : load <= 2 ? 'Normal' : 'Padat';
+                return `<div class="p-3 rounded-xl border border-slate-200 bg-slate-50/70">
+                    <div class="flex items-center justify-between gap-2">
+                        <span class="font-bold text-xs text-slate-900 truncate">${escapeHtml(st.name)}</span>
+                        <span class="text-[10px] font-bold px-2 py-0.5 rounded-full border ${badge}">${label}</span>
+                    </div>
+                    <div class="mt-2 text-lg font-extrabold text-slate-900">${load} <span class="text-[11px] font-medium text-slate-500">tugas aktif</span></div>
+                </div>`;
+            }).join('');
+
+            // Tabel 5 PO prioritas
+            const prioPo = [...state.pos]
+                .filter(p => p.status !== 'Selesai')
+                .sort((a, b) => (a.dueDate || '9999').localeCompare(b.dueDate || '9999'))
+                .slice(0, 5);
+            document.getElementById('dashboard-po-list').innerHTML = prioPo.length
+                ? prioPo.map(p => `<tr>
+                    <td class="py-2 pr-3 font-mono font-bold text-slate-900 whitespace-nowrap">${escapeHtml(p.poNumber)}</td>
+                    <td class="py-2 pr-3"><div class="font-semibold text-slate-800">${escapeHtml(p.customer)}</div><div class="text-[11px] text-slate-500">${escapeHtml(p.itemName)}</div></td>
+                    <td class="py-2 pr-3 whitespace-nowrap ${p.dueDate < today ? 'text-rose-600 font-bold' : 'text-slate-600'}">${formatDateID(p.dueDate)}</td>
+                    <td class="py-2 w-28">${progressBar(p.progress)}</td>
+                </tr>`).join('')
+                : '<tr><td colspan="4" class="py-6 text-center text-slate-400">Tidak ada PO aktif.</td></tr>';
+
+            // Tabel 5 SPK prioritas
+            const prioSpk = [...state.spks]
+                .filter(s => s.status !== 'Selesai')
+                .slice(0, 5);
+            document.getElementById('dashboard-spk-list').innerHTML = prioSpk.length
+                ? prioSpk.map(s => `<tr>
+                    <td class="py-2 pr-3 font-mono font-bold text-slate-900 whitespace-nowrap">${escapeHtml(s.spkNumber)}</td>
+                    <td class="py-2 pr-3"><div class="font-semibold text-slate-800">${escapeHtml(s.title)}</div><div class="text-[11px] text-slate-500">${escapeHtml(s.customer)}</div></td>
+                    <td class="py-2 pr-3">${statusBadgeSpk(s.status)}</td>
+                    <td class="py-2 w-28">${progressBar(s.progress)}</td>
+                </tr>`).join('')
+                : '<tr><td colspan="4" class="py-6 text-center text-slate-400">Tidak ada SPK aktif.</td></tr>';
+
+            // Chart.js
+            const statusCanvas = document.getElementById('statusChart');
+            if (statusCanvas && typeof Chart !== 'undefined') {
+                if (state.charts.status) state.charts.status.destroy();
+                state.charts.status = new Chart(statusCanvas, {
+                    type: 'doughnut',
+                    data: {
+                        labels: ['Antrian', 'Proses', 'QC / Finishing', 'Selesai'],
+                        datasets: [{
+                            data: [queueSpk, procSpk, qcSpk, doneSpk],
+                            backgroundColor: ['#94a3b8', '#2563eb', '#f59e0b', '#10b981'],
+                            borderWidth: 0
+                        }]
+                    },
+                    options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'bottom' } } }
+                });
+            }
+
+            const loadCanvas = document.getElementById('stationLoadChart');
+            if (loadCanvas && typeof Chart !== 'undefined') {
+                if (state.charts.station) state.charts.station.destroy();
+                state.charts.station = new Chart(loadCanvas, {
+                    type: 'bar',
+                    data: {
+                        labels: Object.keys(stationCounts),
+                        datasets: [{
+                            label: 'Tugas Aktif',
+                            data: Object.values(stationCounts),
+                            backgroundColor: '#1e293b',
+                            borderRadius: 6
+                        }]
+                    },
+                    options: {
+                        responsive: true, maintainAspectRatio: false,
+                        plugins: { legend: { display: false } },
+                        scales: { y: { beginAtZero: true, ticks: { stepSize: 1 } } }
+                    }
+                });
+            }
+        }
+
+        // ==========================================================
+        // 2. DAFTAR PO (CRUD, DETAIL, BUAT SPK, CETAK, CSV)
+        // ==========================================================
+        function getFilteredSortedPos() {
+            const q = (document.getElementById('po-search')?.value || '').trim().toLowerCase();
+            const fStatus = document.getElementById('po-filter-status')?.value || 'ALL';
+            const sort = document.getElementById('po-sort')?.value || 'due_asc';
+
+            let list = state.pos.filter(p => {
+                if (fStatus !== 'ALL' && p.status !== fStatus) return false;
+                if (!q) return true;
+                return `${p.poNumber} ${p.customer} ${p.itemName}`.toLowerCase().includes(q);
+            });
+
+            list.sort((a, b) => {
+                if (sort === 'due_asc') return (a.dueDate || '9999').localeCompare(b.dueDate || '9999');
+                if (sort === 'date_desc') return (b.date || '').localeCompare(a.date || '');
+                if (sort === 'progress_desc') return (Number(b.progress) || 0) - (Number(a.progress) || 0);
+                return (a.poNumber || '').localeCompare(b.poNumber || '');
+            });
+            return list;
+        }
+
+        window.renderPoTable = () => {
+            const tbody = document.getElementById('po-table-body');
+            if (!tbody) return;
+            const list = getFilteredSortedPos();
+            const today = todayISO();
+            const admin = isAdmin();
+
+            if (!list.length) {
+                tbody.innerHTML = '<tr><td colspan="10" class="py-10 text-center text-slate-400">Belum ada data PO sesuai filter.</td></tr>';
+                return;
+            }
+
+            tbody.innerHTML = list.map((p, idx) => {
+                const spkCount = state.spks.filter(s => s.poId === p.id).length;
+                const isLate = p.status !== 'Selesai' && p.dueDate && p.dueDate < today;
+                return `<tr class="hover:bg-slate-50/80 transition">
+                    <td class="px-4 py-3 text-slate-500">${idx + 1}</td>
+                    <td class="px-3 py-3 whitespace-nowrap text-slate-600">${formatDateID(p.date)}</td>
+                    <td class="px-3 py-3 whitespace-nowrap">
+                        <div class="font-mono font-bold text-slate-900">${escapeHtml(p.poNumber)}</div>
+                        ${spkCount ? `<span class="inline-block mt-0.5 text-[10px] font-bold px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700">${spkCount} SPK</span>` : ''}
+                    </td>
+                    <td class="px-3 py-3 font-semibold text-slate-800">${escapeHtml(p.customer)}</td>
+                    <td class="px-3 py-3 text-slate-700">${escapeHtml(p.itemName)}</td>
+                    <td class="px-3 py-3 text-right whitespace-nowrap font-semibold">${escapeHtml(p.qty)} <span class="text-slate-400 font-normal">${escapeHtml(p.unit || 'pcs')}</span></td>
+                    <td class="px-3 py-3 whitespace-nowrap ${isLate ? 'text-rose-600 font-bold' : 'text-slate-600'}">
+                        ${formatDateID(p.dueDate)}
+                        ${isLate ? '<div class="text-[10px]">Terlambat</div>' : ''}
+                    </td>
+                    <td class="px-3 py-3">${progressBar(p.progress)}</td>
+                    <td class="px-3 py-3">${statusBadgePo(p.status)}</td>
+                    <td class="px-4 py-3 text-right whitespace-nowrap space-x-1">
+                        <button type="button" onclick="openPoDetail('${p.id}')" class="p-1.5 rounded-lg text-slate-600 hover:bg-slate-100" title="Detail"><i data-lucide="eye" class="w-3.5 h-3.5"></i></button>
+                        ${admin ? `
+                        <button type="button" onclick="createSpkFromPo('${p.id}')" class="p-1.5 rounded-lg text-indigo-600 hover:bg-indigo-50" title="Buat SPK dari PO"><i data-lucide="clipboard-plus" class="w-3.5 h-3.5"></i></button>
+                        <button type="button" onclick="openPoModal('${p.id}')" class="p-1.5 rounded-lg text-blue-600 hover:bg-blue-50" title="Edit"><i data-lucide="pencil" class="w-3.5 h-3.5"></i></button>
+                        <button type="button" onclick="deletePo('${p.id}')" class="p-1.5 rounded-lg text-rose-600 hover:bg-rose-50" title="Hapus"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
+                        ` : ''}
+                    </td>
+                </tr>`;
+            }).join('');
+            lucide.createIcons();
+        };
+
+        window.openPoModal = (id = null) => {
+            if (!requireAdmin()) return;
+            document.getElementById('po-form').reset();
+            if (id) {
+                const p = state.pos.find(x => x.id === id);
+                if (!p) return;
+                document.getElementById('po-modal-title').textContent = 'Edit PO';
+                document.getElementById('po-id').value = p.id;
+                document.getElementById('po-date').value = p.date || todayISO();
+                document.getElementById('po-number').value = p.poNumber || '';
+                document.getElementById('po-customer').value = p.customer || '';
+                document.getElementById('po-item').value = p.itemName || '';
+                document.getElementById('po-qty').value = p.qty || 1;
+                document.getElementById('po-unit').value = p.unit || 'pcs';
+                document.getElementById('po-due-date').value = p.dueDate || todayISO();
+                document.getElementById('po-progress').value = p.progress || 0;
+                document.getElementById('po-progress-val').textContent = (p.progress || 0) + '%';
+                document.getElementById('po-status').value = p.status || 'Baru';
+                document.getElementById('po-notes').value = p.notes || '';
+            } else {
+                document.getElementById('po-modal-title').textContent = 'Tambah PO Baru';
+                document.getElementById('po-id').value = '';
+                document.getElementById('po-date').value = todayISO();
+                document.getElementById('po-due-date').value = new Date(Date.now() + 7 * 86400000).toISOString().split('T')[0];
+                document.getElementById('po-progress').value = 0;
+                document.getElementById('po-progress-val').textContent = '0%';
+            }
+            document.getElementById('po-modal').classList.remove('hidden');
+            lucide.createIcons();
+        };
+
+        window.handlePoSubmit = async (e) => {
+            e.preventDefault();
+            if (!requireAdmin()) return;
+            const id = document.getElementById('po-id').value || uid('po');
+            const progress = Number(document.getElementById('po-progress').value) || 0;
+            const data = {
+                id,
+                date: document.getElementById('po-date').value,
+                poNumber: document.getElementById('po-number').value.trim(),
+                customer: document.getElementById('po-customer').value.trim(),
+                itemName: document.getElementById('po-item').value.trim(),
+                qty: Number(document.getElementById('po-qty').value) || 1,
+                unit: document.getElementById('po-unit').value.trim() || 'pcs',
+                dueDate: document.getElementById('po-due-date').value,
+                progress,
+                status: progress >= 100 ? 'Selesai' : document.getElementById('po-status').value,
+                notes: document.getElementById('po-notes').value.trim(),
+                updatedAt: new Date().toISOString()
+            };
+            if (!document.getElementById('po-id').value) data.createdAt = data.updatedAt;
+            try {
+                await setDoc(docRef('purchase_orders', id), data, { merge: true });
+                closeModal('po-modal');
+                showToast('Data PO berhasil disimpan!', 'success');
+            } catch (err) {
+                showToast(translateFirebaseError(err), 'error');
+            }
+        };
+
+        window.openPoDetail = (id) => {
+            const p = state.pos.find(x => x.id === id);
+            if (!p) return;
+            const linked = state.spks.filter(s => s.poId === p.id);
+            document.getElementById('po-detail-content').innerHTML = `
+                <div class="grid grid-cols-2 gap-3 bg-slate-50 p-4 rounded-xl border border-slate-200">
+                    <div><div class="text-slate-500">Nomor PO</div><div class="font-mono font-bold text-slate-900 text-sm">${escapeHtml(p.poNumber)}</div></div>
+                    <div><div class="text-slate-500">Status</div><div class="mt-0.5">${statusBadgePo(p.status)}</div></div>
+                    <div><div class="text-slate-500">Customer</div><div class="font-bold text-slate-800">${escapeHtml(p.customer)}</div></div>
+                    <div><div class="text-slate-500">Tanggal PO</div><div class="font-semibold">${formatDateID(p.date)}</div></div>
+                    <div><div class="text-slate-500">Nama Item</div><div class="font-semibold">${escapeHtml(p.itemName)}</div></div>
+                    <div><div class="text-slate-500">Quantity</div><div class="font-semibold">${escapeHtml(p.qty)} ${escapeHtml(p.unit || 'pcs')}</div></div>
+                    <div><div class="text-slate-500">Due Date</div><div class="font-semibold">${formatDateID(p.dueDate)}</div></div>
+                    <div><div class="text-slate-500">Progress</div><div class="mt-1">${progressBar(p.progress)}</div></div>
+                </div>
+                <div><div class="font-bold text-slate-800 mb-1">Catatan</div><p class="text-slate-600 bg-slate-50 p-3 rounded-xl border border-slate-200">${escapeHtml(p.notes || '-')}</p></div>
+                <div>
+                    <div class="font-bold text-slate-800 mb-2">SPK Terkait (${linked.length})</div>
+                    ${linked.length ? linked.map(s => `<div class="p-2.5 rounded-xl border border-slate-200 flex items-center justify-between mb-1.5">
+                        <div><span class="font-mono font-bold">${escapeHtml(s.spkNumber)}</span> — ${escapeHtml(s.title)}</div>
+                        ${statusBadgeSpk(s.status)}
+                    </div>`).join('') : '<p class="text-slate-400">Belum ada SPK tertaut ke PO ini.</p>'}
+                </div>
+            `;
+            document.getElementById('po-detail-modal').classList.remove('hidden');
+        };
+
+        window.deletePo = async (id) => {
+            if (!requireAdmin()) return;
+            const ok = await openConfirm('Hapus PO', 'Apakah Anda yakin ingin menghapus Purchase Order ini?');
+            if (!ok) return;
+            try {
+                await deleteDoc(docRef('purchase_orders', id));
+                showToast('PO berhasil dihapus.', 'success');
+            } catch (err) {
+                showToast(translateFirebaseError(err), 'error');
+            }
+        };
+
+        window.createSpkFromPo = (poId) => {
+            if (!requireAdmin()) return;
+            const p = state.pos.find(x => x.id === poId);
+            if (!p) return;
+            openSpkModal();
+            document.getElementById('spk-po-id').value = p.id;
+            document.getElementById('spk-title').value = p.itemName || '';
+            document.getElementById('spk-customer').value = p.customer || '';
+            document.getElementById('spk-target-date').value = p.dueDate || todayISO();
+        };
+
+        // Ekspor CSV Ramah Excel Indonesia (separator ';' + UTF-8 BOM)
+        function downloadCsv(filename, headers, rows) {
+            const esc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+            const csv = '\uFEFF' + [headers.map(esc).join(';'), ...rows.map(r => r.map(esc).join(';'))].join('\r\n');
+            const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = filename;
+            a.click();
+            URL.revokeObjectURL(url);
+        }
+
+        window.exportPoCsv = () => {
+            const headers = ['No', 'Tanggal PO', 'Nomor PO', 'Customer', 'Nama Item', 'Qty', 'Satuan', 'Due Date', 'Progress (%)', 'Status PO', 'Catatan'];
+            const rows = getFilteredSortedPos().map((p, i) => [
+                i + 1, p.date, p.poNumber, p.customer, p.itemName, p.qty, p.unit || 'pcs', p.dueDate, p.progress || 0, p.status, p.notes || ''
+            ]);
+            downloadCsv(`Rekap_PO_${todayISO()}.csv`, headers, rows);
+            showToast('CSV Rekap PO berhasil diunduh!', 'success');
+        };
+
+        window.printPoRecap = () => {
+            const rows = getFilteredSortedPos().map((p, i) => `
+                <tr>
+                    <td>${i + 1}</td>
+                    <td>${formatDateID(p.date)}</td>
+                    <td><strong>${escapeHtml(p.poNumber)}</strong></td>
+                    <td>${escapeHtml(p.customer)}</td>
+                    <td>${escapeHtml(p.itemName)}</td>
+                    <td style="text-align:right">${escapeHtml(p.qty)} ${escapeHtml(p.unit || 'pcs')}</td>
+                    <td>${formatDateID(p.dueDate)}</td>
+                    <td style="text-align:center">${p.progress || 0}%</td>
+                    <td>${escapeHtml(p.status)}</td>
+                </tr>`).join('');
+            const area = document.getElementById('print-area');
+            area.className = 'print-landscape';
+            area.innerHTML = `
+                <div style="margin-bottom:12px;">
+                    <h2 style="margin:0;font-size:18px;">REKAP DAFTAR PURCHASE ORDER (PO)</h2>
+                    <div style="font-size:11px;color:#475569;">KontrolProduksi — Dicetak pada ${formatDateTimeID(new Date().toISOString())}</div>
+                </div>
+                <table>
+                    <thead><tr><th>No</th><th>Tgl PO</th><th>No. PO</th><th>Customer</th><th>Nama Item</th><th>Qty</th><th>Due Date</th><th>Progress</th><th>Status</th></tr></thead>
+                    <tbody>${rows}</tbody>
+                </table>
+            `;
+            window.print();
+        };
+
+        // ==========================================================
+        // 3. MANAJEMEN SPK & CETAK KARTU KERJA A4
+        // ==========================================================
+        function populateSpkPoDropdown() {
+            const sel = document.getElementById('spk-po-id');
+            if (!sel) return;
+            sel.innerHTML = '<option value="">-- Tidak tertaut PO --</option>' +
+                state.pos.map(p => `<option value="${p.id}">${escapeHtml(p.poNumber)} — ${escapeHtml(p.customer)}</option>`).join('');
+        }
+
+        window.syncPoInfoToSpk = () => {
+            const poId = document.getElementById('spk-po-id').value;
+            const p = state.pos.find(x => x.id === poId);
+            if (!p) return;
+            if (!document.getElementById('spk-title').value) document.getElementById('spk-title').value = p.itemName || '';
+            if (!document.getElementById('spk-customer').value) document.getElementById('spk-customer').value = p.customer || '';
+            document.getElementById('spk-target-date').value = p.dueDate || todayISO();
+        };
+
+        window.addRoutingRow = (data = null) => {
+            const container = document.getElementById('spk-routing-rows');
+            const stList = state.stations.length ? state.stations : DEFAULT_STATIONS;
+            const div = document.createElement('div');
+            div.className = 'routing-row grid grid-cols-12 gap-2 items-center';
+            div.innerHTML = `
+                <select class="r-station col-span-4 px-2 py-1.5 text-xs rounded-lg border border-slate-300 bg-white">
+                    ${stList.map(st => `<option value="${escapeHtml(st.name)}" ${data?.station === st.name ? 'selected' : ''}>${escapeHtml(st.name)}</option>`).join('')}
+                </select>
+                <input type="text" class="r-note col-span-4 px-2 py-1.5 text-xs rounded-lg border border-slate-300" placeholder="Proses / instruksi" value="${escapeHtml(data?.note || '')}">
+                <select class="r-status col-span-3 px-2 py-1.5 text-xs rounded-lg border border-slate-300 bg-white">
+                    <option value="Menunggu" ${data?.status === 'Menunggu' ? 'selected' : ''}>Menunggu</option>
+                    <option value="Proses" ${data?.status === 'Proses' ? 'selected' : ''}>Proses</option>
+                    <option value="Selesai" ${data?.status === 'Selesai' ? 'selected' : ''}>Selesai</option>
+                </select>
+                <button type="button" onclick="this.parentElement.remove()" class="col-span-1 p-1.5 rounded-lg text-rose-600 hover:bg-rose-50 flex justify-center"><i data-lucide="x" class="w-4 h-4"></i></button>
+            `;
+            container.appendChild(div);
+            lucide.createIcons();
+        };
+
+        window.openSpkModal = (id = null) => {
+            if (!requireAdmin()) return;
+            document.getElementById('spk-form').reset();
+            populateSpkPoDropdown();
+            document.getElementById('spk-routing-rows').innerHTML = '';
+
+            if (id) {
+                const s = state.spks.find(x => x.id === id);
+                if (!s) return;
+                document.getElementById('spk-modal-title').textContent = 'Edit SPK';
+                document.getElementById('spk-id').value = s.id;
+                document.getElementById('spk-number').value = s.spkNumber || '';
+                document.getElementById('spk-po-id').value = s.poId || '';
+                document.getElementById('spk-title').value = s.title || '';
+                document.getElementById('spk-customer').value = s.customer || '';
+                document.getElementById('spk-target-date').value = s.targetDate || todayISO();
+                document.getElementById('spk-priority').value = s.priority || 'Normal';
+                document.getElementById('spk-status').value = s.status || 'Antrian';
+                document.getElementById('spk-notes').value = s.notes || '';
+                (s.routing || []).forEach(r => addRoutingRow(r));
+            } else {
+                document.getElementById('spk-modal-title').textContent = 'Buat SPK Baru';
+                document.getElementById('spk-id').value = '';
+                document.getElementById('spk-target-date').value = new Date(Date.now() + 5 * 86400000).toISOString().split('T')[0];
+                addRoutingRow();
+            }
+            document.getElementById('spk-modal').classList.remove('hidden');
+            lucide.createIcons();
+        };
+
+        window.handleSpkSubmit = async (e) => {
+            e.preventDefault();
+            if (!requireAdmin()) return;
+            const id = document.getElementById('spk-id').value || uid('spk');
+            const routing = [];
+            document.querySelectorAll('#spk-routing-rows .routing-row').forEach(row => {
+                routing.push({
+                    station: row.querySelector('.r-station').value,
+                    note: row.querySelector('.r-note').value.trim(),
+                    status: row.querySelector('.r-status').value
+                });
+            });
+            const linkedPoId = document.getElementById('spk-po-id').value || '';
+            const linkedPo = state.pos.find(p => p.id === linkedPoId);
+            const doneCount = routing.filter(r => r.status === 'Selesai').length;
+            const status = document.getElementById('spk-status').value;
+            const progress = status === 'Selesai'
+                ? 100
+                : (routing.length ? Math.round((doneCount / routing.length) * 100) : 0);
+
+            const data = {
+                id,
+                spkNumber: document.getElementById('spk-number').value.trim(),
+                poId: linkedPoId,
+                poNumber: linkedPo?.poNumber || '',
+                title: document.getElementById('spk-title').value.trim(),
+                customer: document.getElementById('spk-customer').value.trim(),
+                targetDate: document.getElementById('spk-target-date').value,
+                priority: document.getElementById('spk-priority').value,
+                status,
+                progress,
+                notes: document.getElementById('spk-notes').value.trim(),
+                routing,
+                updatedAt: new Date().toISOString()
+            };
+            if (!document.getElementById('spk-id').value) data.createdAt = data.updatedAt;
+            try {
+                await setDoc(docRef('spks', id), data, { merge: true });
+                closeModal('spk-modal');
+                showToast('SPK berhasil disimpan!', 'success');
+            } catch (err) {
+                showToast(translateFirebaseError(err), 'error');
+            }
+        };
+
+        window.renderSpkTable = () => {
+            const tbody = document.getElementById('spk-table-body');
+            if (!tbody) return;
+            const q = (document.getElementById('spk-search')?.value || '').trim().toLowerCase();
+            const fStatus = document.getElementById('spk-filter-status')?.value || 'ALL';
+            const admin = isAdmin();
+
+            const list = state.spks.filter(s => {
+                if (fStatus !== 'ALL' && s.status !== fStatus) return false;
+                if (!q) return true;
+                return `${s.spkNumber} ${s.title} ${s.customer} ${s.poNumber}`.toLowerCase().includes(q);
+            });
+
+            if (!list.length) {
+                tbody.innerHTML = '<tr><td colspan="8" class="py-10 text-center text-slate-400">Belum ada SPK sesuai filter.</td></tr>';
+                return;
+            }
+
+            tbody.innerHTML = list.map(s => {
+                const pColor = s.priority === 'Urgent' ? 'text-rose-600 bg-rose-50 border-rose-200'
+                    : s.priority === 'Tinggi' ? 'text-amber-700 bg-amber-50 border-amber-200'
+                    : 'text-slate-600 bg-slate-100 border-slate-200';
+                return `<tr class="hover:bg-slate-50/80 transition">
+                    <td class="px-4 py-3 font-mono font-bold text-slate-900 whitespace-nowrap">${escapeHtml(s.spkNumber)}</td>
+                    <td class="px-3 py-3"><div class="font-semibold text-slate-800">${escapeHtml(s.title)}</div><div class="text-[11px] text-slate-500">${escapeHtml(s.customer)}</div></td>
+                    <td class="px-3 py-3 font-mono text-[11px] text-slate-600">${s.poNumber ? escapeHtml(s.poNumber) : '-'}</td>
+                    <td class="px-3 py-3 whitespace-nowrap text-slate-600">${formatDateID(s.targetDate)}</td>
+                    <td class="px-3 py-3"><span class="inline-block px-2 py-0.5 rounded-full text-[10px] font-bold border ${pColor}">${escapeHtml(s.priority || 'Normal')}</span></td>
+                    <td class="px-3 py-3">${progressBar(s.progress)}</td>
+                    <td class="px-3 py-3">${statusBadgeSpk(s.status)}</td>
+                    <td class="px-4 py-3 text-right whitespace-nowrap space-x-1">
+                        <button type="button" onclick="printSpkTraveler('${s.id}')" class="p-1.5 rounded-lg text-slate-600 hover:bg-slate-100" title="Cetak Kartu Kerja A4"><i data-lucide="printer" class="w-3.5 h-3.5"></i></button>
+                        ${admin ? `
+                        <button type="button" onclick="openSpkModal('${s.id}')" class="p-1.5 rounded-lg text-blue-600 hover:bg-blue-50" title="Edit"><i data-lucide="pencil" class="w-3.5 h-3.5"></i></button>
+                        <button type="button" onclick="deleteSpk('${s.id}')" class="p-1.5 rounded-lg text-rose-600 hover:bg-rose-50" title="Hapus"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
+                        ` : ''}
+                    </td>
+                </tr>`;
+            }).join('');
+            lucide.createIcons();
+        };
+
+        window.deleteSpk = async (id) => {
+            if (!requireAdmin()) return;
+            const ok = await openConfirm('Hapus SPK', 'Apakah Anda yakin ingin menghapus SPK ini?');
+            if (!ok) return;
+            try {
+                await deleteDoc(docRef('spks', id));
+                showToast('SPK berhasil dihapus.', 'success');
+            } catch (err) {
+                showToast(translateFirebaseError(err), 'error');
+            }
+        };
+
+        window.printSpkTraveler = (id) => {
+            const s = state.spks.find(x => x.id === id);
+            if (!s) return;
+            const rows = (s.routing || []).map((r, i) => `
+                <tr>
+                    <td style="text-align:center">${i + 1}</td>
+                    <td><strong>${escapeHtml(r.station)}</strong></td>
+                    <td>${escapeHtml(r.note || '-')}</td>
+                    <td>${escapeHtml(r.status)}</td>
+                    <td style="height:28px;"></td>
+                    <td></td>
+                </tr>`).join('');
+            const area = document.getElementById('print-area');
+            area.className = 'print-portrait';
+            area.innerHTML = `
+                <div style="border-bottom:2px solid #0f172a;padding-bottom:10px;margin-bottom:14px;display:flex;justify-content:space-between;align-items:flex-end;">
+                    <div>
+                        <h1 style="margin:0;font-size:20px;">KARTU KERJA / JOB TRAVELER (SPK)</h1>
+                        <div style="font-size:12px;color:#475569;">KontrolProduksi — Workshop &amp; Fabrikasi</div>
+                    </div>
+                    <div style="text-align:right;font-family:monospace;font-size:15px;font-weight:bold;">${escapeHtml(s.spkNumber)}</div>
+                </div>
+                <table style="margin-bottom:14px;">
+                    <tr><td style="width:25%;background:#f8fafc;"><strong>Nama Pekerjaan</strong></td><td>${escapeHtml(s.title)}</td><td style="width:20%;background:#f8fafc;"><strong>No. PO</strong></td><td>${escapeHtml(s.poNumber || '-')}</td></tr>
+                    <tr><td style="background:#f8fafc;"><strong>Customer</strong></td><td>${escapeHtml(s.customer)}</td><td style="background:#f8fafc;"><strong>Target Selesai</strong></td><td>${formatDateID(s.targetDate)}</td></tr>
+                    <tr><td style="background:#f8fafc;"><strong>Prioritas</strong></td><td>${escapeHtml(s.priority)}</td><td style="background:#f8fafc;"><strong>Status</strong></td><td>${escapeHtml(s.status)} (${s.progress || 0}%)</td></tr>
+                    <tr><td style="background:#f8fafc;"><strong>Catatan Teknis</strong></td><td colspan="3">${escapeHtml(s.notes || '-')}</td></tr>
+                </table>
+                <h3 style="margin:14px 0 6px;font-size:13px;">ROUTING STASIUN KERJA</h3>
+                <table>
+                    <thead><tr><th>No</th><th>Stasiun</th><th>Instruksi Proses</th><th>Status</th><th>Nama Operator</th><th>Paraf / Tgl</th></tr></thead>
+                    <tbody>${rows || '<tr><td colspan="6" style="text-align:center;">Belum ada routing</td></tr>'}</tbody>
+                </table>
+                <div style="margin-top:32px;display:flex;justify-content:space-between;font-size:12px;">
+                    <div style="text-align:center;width:30%;">PPIC / Admin<br><br><br>______________________</div>
+                    <div style="text-align:center;width:30%;">QC / Inspeksi<br><br><br>______________________</div>
+                    <div style="text-align:center;width:30%;">Kepala Workshop<br><br><br>______________________</div>
+                </div>
+            `;
+            window.print();
+        };
+
+        // ==========================================================
+        // 4. PAPAN KANBAN
+        // ==========================================================
+        window.setKanbanMode = (mode) => {
+            state.kanbanMode = mode;
+            document.getElementById('kanban-mode-status').className = mode === 'status'
+                ? 'px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-900 text-white'
+                : 'px-3 py-1.5 rounded-lg text-xs font-bold text-slate-600 hover:bg-slate-100';
+            document.getElementById('kanban-mode-station').className = mode === 'station'
+                ? 'px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-900 text-white'
+                : 'px-3 py-1.5 rounded-lg text-xs font-bold text-slate-600 hover:bg-slate-100';
+            renderKanban();
+        };
+
+        const KANBAN_STATUSES = ['Antrian', 'Proses', 'QC / Finishing', 'Selesai'];
+
+        window.moveSpkStatus = async (id, nextStatus) => {
+            if (!requireAdmin()) return;
+            const s = state.spks.find(x => x.id === id);
+            if (!s) return;
+            const progress = nextStatus === 'Selesai' ? 100 : (s.progress || 0);
+            try {
+                await updateDoc(docRef('spks', id), { status: nextStatus, progress, updatedAt: new Date().toISOString() });
+                showToast(`Status SPK dipindah ke ${nextStatus}`, 'success');
+            } catch (err) {
+                showToast(translateFirebaseError(err), 'error');
+            }
+        };
+
+        function renderKanban() {
+            const board = document.getElementById('kanban-board');
+            if (!board) return;
+            const admin = isAdmin();
+
+            if (state.kanbanMode === 'status') {
+                board.innerHTML = KANBAN_STATUSES.map((st, idx) => {
+                    const items = state.spks.filter(s => (s.status || 'Antrian') === st);
+                    const prevSt = idx > 0 ? KANBAN_STATUSES[idx - 1] : null;
+                    const nextSt = idx < KANBAN_STATUSES.length - 1 ? KANBAN_STATUSES[idx + 1] : null;
+                    return `<div class="bg-slate-100 rounded-2xl p-3 border border-slate-200 flex flex-col gap-3 min-h-[260px]">
+                        <div class="flex items-center justify-between px-1">
+                            <span class="text-xs font-extrabold text-slate-800 uppercase tracking-wide">${st}</span>
+                            <span class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-white text-slate-700 border border-slate-200">${items.length}</span>
+                        </div>
+                        <div class="space-y-2.5 flex-1">
+                            ${items.length ? items.map(s => `<div class="bg-white p-3 rounded-xl border border-slate-200 shadow-sm space-y-2">
+                                <div class="flex items-center justify-between gap-2">
+                                    <span class="font-mono text-[11px] font-bold text-blue-700">${escapeHtml(s.spkNumber)}</span>
+                                    <span class="text-[10px] font-bold text-slate-500">${formatDateID(s.targetDate)}</span>
+                                </div>
+                                <div class="text-xs font-bold text-slate-900">${escapeHtml(s.title)}</div>
+                                <div class="text-[11px] text-slate-500">${escapeHtml(s.customer)}</div>
+                                ${progressBar(s.progress)}
+                                ${admin ? `<div class="flex items-center justify-between pt-1.5 border-t border-slate-100">
+                                    ${prevSt ? `<button type="button" onclick="moveSpkStatus('${s.id}','${prevSt}')" class="text-[10px] font-bold px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700">← ${prevSt}</button>` : '<span></span>'}
+                                    ${nextSt ? `<button type="button" onclick="moveSpkStatus('${s.id}','${nextSt}')" class="text-[10px] font-bold px-2 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700">${nextSt} →</button>` : '<span></span>'}
+                                </div>` : ''}
+                            </div>`).join('') : '<div class="text-center py-8 text-xs text-slate-400">Kosong</div>'}
+                        </div>
+                    </div>`;
+                }).join('');
+            } else {
+                const stList = state.stations.length ? state.stations : DEFAULT_STATIONS;
+                board.innerHTML = stList.map(st => {
+                    const items = state.spks.filter(s => s.status !== 'Selesai' && (s.routing || []).some(r => r.station === st.name && r.status !== 'Selesai'));
+                    return `<div class="bg-slate-100 rounded-2xl p-3 border border-slate-200 flex flex-col gap-3 min-h-[200px]">
+                        <div class="flex items-center justify-between px-1">
+                            <span class="text-xs font-extrabold text-slate-800">${escapeHtml(st.name)}</span>
+                            <span class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-white text-slate-700 border border-slate-200">${items.length}</span>
+                        </div>
+                        <div class="space-y-2">
+                            ${items.length ? items.map(s => `<div class="bg-white p-3 rounded-xl border border-slate-200 shadow-sm">
+                                <div class="font-mono text-[11px] font-bold text-blue-700">${escapeHtml(s.spkNumber)}</div>
+                                <div class="text-xs font-bold text-slate-900 mt-0.5">${escapeHtml(s.title)}</div>
+                                <div class="mt-1.5">${statusBadgeSpk(s.status)}</div>
+                            </div>`).join('') : '<div class="text-center py-6 text-xs text-slate-400">Tidak ada tugas aktif</div>'}
+                        </div>
+                    </div>`;
+                }).join('');
+            }
+        }
+
+        // ==========================================================
+        // 5. LOG HARIAN OPERATOR
+        // ==========================================================
+        window.openLogModal = (id = null) => {
+            if (!requireAdmin()) return;
+            document.getElementById('log-form').reset();
+            const spkSel = document.getElementById('log-spk-id');
+            spkSel.innerHTML = state.spks.map(s => `<option value="${s.id}">${escapeHtml(s.spkNumber)} — ${escapeHtml(s.title)}</option>`).join('');
+            const stSel = document.getElementById('log-station');
+            const stList = state.stations.length ? state.stations : DEFAULT_STATIONS;
+            stSel.innerHTML = stList.map(st => `<option value="${escapeHtml(st.name)}">${escapeHtml(st.name)}</option>`).join('');
+
+            if (id) {
+                const l = state.logs.find(x => x.id === id);
+                if (!l) return;
+                document.getElementById('log-modal-title').textContent = 'Edit Log Harian';
+                document.getElementById('log-id').value = l.id;
+                document.getElementById('log-date').value = l.date || todayISO();
+                document.getElementById('log-operator').value = l.operator || '';
+                document.getElementById('log-spk-id').value = l.spkId || '';
+                document.getElementById('log-station').value = l.station || '';
+                document.getElementById('log-start').value = l.startTime || '08:00';
+                document.getElementById('log-end').value = l.endTime || '12:00';
+                document.getElementById('log-qty').value = l.qty ?? 1;
+                document.getElementById('log-notes').value = l.notes || '';
+            } else {
+                document.getElementById('log-modal-title').textContent = 'Tambah Log Harian';
+                document.getElementById('log-id').value = '';
+                document.getElementById('log-date').value = todayISO();
+            }
+            document.getElementById('log-modal').classList.remove('hidden');
+        };
+
+        window.handleLogSubmit = async (e) => {
+            e.preventDefault();
+            if (!requireAdmin()) return;
+            const id = document.getElementById('log-id').value || uid('log');
+            const spkId = document.getElementById('log-spk-id').value;
+            const spk = state.spks.find(s => s.id === spkId);
+            const startTime = document.getElementById('log-start').value;
+            const endTime = document.getElementById('log-end').value;
+            const durationMins = calcDurationMinutes(startTime, endTime);
+
+            const data = {
+                id,
+                date: document.getElementById('log-date').value,
+                operator: document.getElementById('log-operator').value.trim(),
+                spkId,
+                spkNumber: spk?.spkNumber || '-',
+                station: document.getElementById('log-station').value,
+                startTime,
+                endTime,
+                durationMins,
+                qty: Number(document.getElementById('log-qty').value) || 0,
+                notes: document.getElementById('log-notes').value.trim(),
+                updatedAt: new Date().toISOString()
+            };
+            try {
+                await setDoc(docRef('daily_logs', id), data, { merge: true });
+                closeModal('log-modal');
+                showToast('Log harian berhasil disimpan!', 'success');
+            } catch (err) {
+                showToast(translateFirebaseError(err), 'error');
+            }
+        };
+
+        function renderLogsTable() {
+            const tbody = document.getElementById('logs-table-body');
+            if (!tbody) return;
+            const admin = isAdmin();
+            if (!state.logs.length) {
+                tbody.innerHTML = '<tr><td colspan="9" class="py-10 text-center text-slate-400">Belum ada log harian operator.</td></tr>';
+                return;
+            }
+            tbody.innerHTML = state.logs.map(l => `<tr class="hover:bg-slate-50/80">
+                <td class="px-4 py-3 whitespace-nowrap">${formatDateID(l.date)}</td>
+                <td class="px-3 py-3 font-semibold text-slate-800">${escapeHtml(l.operator)}</td>
+                <td class="px-3 py-3 font-mono font-bold text-slate-900">${escapeHtml(l.spkNumber || '-')}</td>
+                <td class="px-3 py-3">${escapeHtml(l.station)}</td>
+                <td class="px-3 py-3 whitespace-nowrap font-mono text-[11px]">${escapeHtml(l.startTime)} – ${escapeHtml(l.endTime)}</td>
+                <td class="px-3 py-3 whitespace-nowrap font-bold text-blue-700">${formatDuration(l.durationMins || calcDurationMinutes(l.startTime, l.endTime))}</td>
+                <td class="px-3 py-3 text-right font-semibold">${escapeHtml(l.qty ?? 0)}</td>
+                <td class="px-3 py-3 text-slate-600">${escapeHtml(l.notes || '-')}</td>
+                <td class="px-4 py-3 text-right whitespace-nowrap">
+                    ${admin ? `
+                    <button type="button" onclick="openLogModal('${l.id}')" class="p-1.5 rounded-lg text-blue-600 hover:bg-blue-50"><i data-lucide="pencil" class="w-3.5 h-3.5"></i></button>
+                    <button type="button" onclick="deleteLog('${l.id}')" class="p-1.5 rounded-lg text-rose-600 hover:bg-rose-50"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
+                    ` : '-'}
+                </td>
+            </tr>`).join('');
+            lucide.createIcons();
+        }
+
+        window.deleteLog = async (id) => {
+            if (!requireAdmin()) return;
+            const ok = await openConfirm('Hapus Log Harian', 'Hapus catatan log operator ini?');
+            if (!ok) return;
+            try {
+                await deleteDoc(docRef('daily_logs', id));
+                showToast('Log berhasil dihapus.', 'success');
+            } catch (err) {
+                showToast(translateFirebaseError(err), 'error');
+            }
+        };
+
+        window.exportLogsCsv = () => {
+            const headers = ['Tanggal', 'Operator', 'No. SPK', 'Stasiun', 'Jam Mulai', 'Jam Selesai', 'Durasi (Menit)', 'Output Qty', 'Catatan'];
+            const rows = state.logs.map(l => [
+                l.date, l.operator, l.spkNumber, l.station, l.startTime, l.endTime,
+                l.durationMins || calcDurationMinutes(l.startTime, l.endTime), l.qty ?? 0, l.notes || ''
+            ]);
+            downloadCsv(`Log_Harian_${todayISO()}.csv`, headers, rows);
+            showToast('CSV Log Harian berhasil diunduh!', 'success');
+        };
+
+        // ==========================================================
+        // 6. MASTER STASIUN & BACKUP/RESTORE JSON
+        // ==========================================================
+        function renderStationsMaster() {
+            const grid = document.getElementById('stations-master-grid');
+            if (!grid) return;
+            const admin = isAdmin();
+            const list = state.stations.length ? state.stations : DEFAULT_STATIONS;
+            grid.innerHTML = list.map(st => `<div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm flex flex-col justify-between gap-3">
+                <div>
+                    <div class="flex items-center justify-between gap-2">
+                        <span class="font-extrabold text-sm text-slate-900">${escapeHtml(st.name)}</span>
+                        <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600">${escapeHtml(st.category || 'Umum')}</span>
+                    </div>
+                    <p class="text-xs text-slate-500 mt-1">${escapeHtml(st.description || '-')}</p>
+                </div>
+                ${admin ? `<div class="flex justify-end gap-1 pt-2 border-t border-slate-100">
+                    <button type="button" onclick="openStationModal('${st.id}')" class="p-1.5 rounded-lg text-blue-600 hover:bg-blue-50"><i data-lucide="pencil" class="w-3.5 h-3.5"></i></button>
+                    <button type="button" onclick="deleteStation('${st.id}')" class="p-1.5 rounded-lg text-rose-600 hover:bg-rose-50"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
+                </div>` : ''}
+            </div>`).join('');
+            lucide.createIcons();
+        }
+
+        window.openStationModal = (id = null) => {
+            if (!requireAdmin()) return;
+            document.getElementById('station-form').reset();
+            if (id) {
+                const st = state.stations.find(x => x.id === id);
+                if (!st) return;
+                document.getElementById('station-modal-title').textContent = 'Edit Stasiun Kerja';
+                document.getElementById('station-id').value = st.id;
+                document.getElementById('station-name').value = st.name || '';
+                document.getElementById('station-category').value = st.category || 'Bubut';
+                document.getElementById('station-desc').value = st.description || '';
+            } else {
+                document.getElementById('station-modal-title').textContent = 'Tambah Stasiun Kerja';
+                document.getElementById('station-id').value = '';
+            }
+            document.getElementById('station-modal').classList.remove('hidden');
+        };
+
+        window.handleStationSubmit = async (e) => {
+            e.preventDefault();
+            if (!requireAdmin()) return;
+            const id = document.getElementById('station-id').value || uid('st');
+            const data = {
+                id,
+                name: document.getElementById('station-name').value.trim(),
+                category: document.getElementById('station-category').value,
+                description: document.getElementById('station-desc').value.trim()
+            };
+            try {
+                await setDoc(docRef('stations', id), data, { merge: true });
+                closeModal('station-modal');
+                showToast('Stasiun kerja disimpan!', 'success');
+            } catch (err) {
+                showToast(translateFirebaseError(err), 'error');
+            }
+        };
+
+        window.deleteStation = async (id) => {
+            if (!requireAdmin()) return;
+            const ok = await openConfirm('Hapus Stasiun', 'Hapus stasiun kerja ini dari daftar master?');
+            if (!ok) return;
+            try {
+                await deleteDoc(docRef('stations', id));
+                showToast('Stasiun dihapus.', 'success');
+            } catch (err) {
+                showToast(translateFirebaseError(err), 'error');
+            }
+        };
+
+        window.exportBackupJson = () => {
+            const payload = {
+                exportedAt: new Date().toISOString(),
+                projectId: firebaseConfig.projectId,
+                purchase_orders: state.pos,
+                spks: state.spks,
+                daily_logs: state.logs,
+                stations: state.stations
+            };
+            const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `Backup_KontrolProduksi_${todayISO()}.json`;
+            a.click();
+            URL.revokeObjectURL(url);
+            showToast('Backup JSON berhasil diunduh!', 'success');
+        };
+
+        window.handleRestoreJson = async (e) => {
+            if (!requireAdmin()) { e.target.value = ''; return; }
+            const file = e.target.files?.[0];
+            if (!file) return;
+            try {
+                const text = await file.text();
+                const data = JSON.parse(text);
+                const ok = await openConfirm('Restore Backup JSON', 'Data dari file backup akan ditambahkan/diperbarui ke Cloud Firestore. Lanjutkan?');
+                if (!ok) { e.target.value = ''; return; }
+
+                for (const p of (data.purchase_orders || [])) if (p.id) await setDoc(docRef('purchase_orders', p.id), p, { merge: true });
+                for (const s of (data.spks || [])) if (s.id) await setDoc(docRef('spks', s.id), s, { merge: true });
+                for (const l of (data.daily_logs || [])) if (l.id) await setDoc(docRef('daily_logs', l.id), l, { merge: true });
+                for (const st of (data.stations || [])) if (st.id) await setDoc(docRef('stations', st.id), st, { merge: true });
+                showToast('Restore JSON berhasil disinkronkan!', 'success');
+            } catch (err) {
+                showToast('File JSON tidak valid: ' + err.message, 'error');
+            } finally {
+                e.target.value = '';
+            }
+        };
+
+        // ==========================================================
+        // 7. KELOLA PENGGUNA & AKSES
+        // ==========================================================
+        function renderUsersTable() {
+            const tbody = document.getElementById('users-table-body');
+            if (!tbody) return;
+            const admin = isAdmin();
+            tbody.innerHTML = state.users.map(u => {
+                const isSelf = u.id === state.currentUser?.id;
+                const badge = u.role === 'admin'
+                    ? 'bg-blue-100 text-blue-700 border-blue-200'
+                    : 'bg-slate-100 text-slate-600 border-slate-200';
+                return `<tr class="hover:bg-slate-50/80">
+                    <td class="px-4 py-3 font-bold text-slate-900">${escapeHtml(u.name)} ${isSelf ? '<span class="text-[10px] text-blue-600">(Anda)</span>' : ''}</td>
+                    <td class="px-3 py-3 text-slate-600">${escapeHtml(u.email)}</td>
+                    <td class="px-3 py-3"><span class="inline-block px-2 py-0.5 rounded-full text-[10px] font-bold uppercase border ${badge}">${escapeHtml(u.role)}</span></td>
+                    <td class="px-3 py-3 text-slate-500">${formatDateTimeID(u.createdAt)}</td>
+                    <td class="px-4 py-3 text-right whitespace-nowrap space-x-1">
+                        ${admin ? `
+                            ${!isSelf ? `<button type="button" onclick="toggleUserRole('${u.id}','${u.role === 'admin' ? 'viewer' : 'admin'}')" class="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-slate-100 hover:bg-slate-200 text-slate-700">Jadikan ${u.role === 'admin' ? 'Viewer' : 'Admin'}</button>` : ''}
+                            <button type="button" onclick="openResetPassModal('${u.id}','${escapeHtml(u.email)}')" class="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-amber-50 hover:bg-amber-100 text-amber-700 border border-amber-200">Reset Password</button>
+                        ` : '<span class="text-slate-400">Hanya Admin</span>'}
+                    </td>
+                </tr>`;
+            }).join('');
+        }
+
+        window.toggleUserRole = async (id, newRole) => {
+            if (!requireAdmin()) return;
+            try {
+                await updateDoc(docRef('user_accounts', id), { role: newRole });
+                showToast(`Peran pengguna diubah menjadi ${newRole.toUpperCase()}.`, 'success');
+            } catch (err) {
+                showToast(translateFirebaseError(err), 'error');
+            }
+        };
+
+        window.openResetPassModal = (id, email) => {
+            if (!requireAdmin()) return;
+            document.getElementById('reset-user-id').value = id;
+            document.getElementById('reset-user-email').textContent = email;
+            document.getElementById('reset-new-password').value = '';
+            document.getElementById('reset-pass-modal').classList.remove('hidden');
+        };
+
+        window.handleAdminResetPassword = async (e) => {
+            e.preventDefault();
+            if (!requireAdmin()) return;
+            const id = document.getElementById('reset-user-id').value;
+            const newPass = document.getElementById('reset-new-password').value;
+            try {
+                const salt = await generateSalt();
+                const passwordHash = await hashPassword(newPass, salt);
+                await updateDoc(docRef('user_accounts', id), { salt, passwordHash });
+                closeModal('reset-pass-modal');
+                showToast('Password pengguna berhasil direset!', 'success');
+            } catch (err) {
+                showToast(translateFirebaseError(err), 'error');
+            }
+        };
+
+        // ==========================================================
+        // 8. DUKUNGAN PWA & GENERATOR PAKET GITHUB PAGES
+        // ==========================================================
+        function drawIndustrialIcon(canvas, size) {
+            const ctx = canvas.getContext('2d');
+            canvas.width = size;
+            canvas.height = size;
+            const r = size * 0.2;
+
+            // Background rounded navy gradient
+            const grad = ctx.createLinearGradient(0, 0, size, size);
+            grad.addColorStop(0, '#0f172a');
+            grad.addColorStop(1, '#1e3a8a');
+            ctx.fillStyle = grad;
+            ctx.beginPath();
+            ctx.moveTo(r, 0); ctx.lineTo(size - r, 0); ctx.quadraticCurveTo(size, 0, size, r);
+            ctx.lineTo(size, size - r); ctx.quadraticCurveTo(size, size, size - r, size);
+            ctx.lineTo(r, size); ctx.quadraticCurveTo(0, size, 0, size - r);
+            ctx.lineTo(0, r); ctx.quadraticCurveTo(0, 0, r, 0);
+            ctx.closePath();
+            ctx.fill();
+
+            // Siluet gedung pabrik putih
+            ctx.fillStyle = '#ffffff';
+            const pad = size * 0.2;
+            const base = size * 0.76;
+            ctx.beginPath();
+            ctx.moveTo(pad, base);
+            ctx.lineTo(pad, size * 0.44);
+            ctx.lineTo(size * 0.39, size * 0.54);
+            ctx.lineTo(size * 0.39, size * 0.42);
+            ctx.lineTo(size * 0.58, size * 0.54);
+            ctx.lineTo(size * 0.58, size * 0.42);
+            ctx.lineTo(size - pad, size * 0.54);
+            ctx.lineTo(size - pad, base);
+            ctx.closePath();
+            ctx.fill();
+
+            // Cerobong aksen biru terang
+            ctx.fillStyle = '#60a5fa';
+            ctx.fillRect(size * 0.68, size * 0.25, size * 0.09, size * 0.24);
+        }
+
+        window.openPwaModal = () => {
+            const canvas = document.getElementById('pwa-preview-canvas');
+            if (canvas) drawIndustrialIcon(canvas, 128);
+            document.getElementById('pwa-modal').classList.remove('hidden');
+            lucide.createIcons();
+        };
+
+        window.downloadPwaIcon = (size) => {
+            const canvas = document.createElement('canvas');
+            drawIndustrialIcon(canvas, size);
+            canvas.toBlob((blob) => {
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = `icon-${size}.png`;
+                a.click();
+                URL.revokeObjectURL(url);
+            }, 'image/png');
+        };
+
+        window.downloadManifest = () => {
+            const manifest = {
+                name: 'KontrolProduksi — Manajemen Workshop & Fabrikasi',
+                short_name: 'KontrolProduksi',
+                description: 'Aplikasi manajemen PO, SPK, Kanban, dan Log Harian Operator dengan sinkronisasi real-time.',
+                start_url: './index.html',
+                scope: './',
+                display: 'standalone',
+                background_color: '#0f172a',
+                theme_color: '#0f172a',
+                icons: [
+                    { src: './icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any maskable' },
+                    { src: './icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any maskable' }
+                ]
+            };
+            const blob = new Blob([JSON.stringify(manifest, null, 2)], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = 'manifest.json';
+            a.click();
+            URL.revokeObjectURL(url);
+        };
+
+        window.downloadServiceWorker = () => {
+            const swCode = `const CACHE_NAME = 'kontrol-produksi-v2';
+const PRECACHE = ['./manifest.json', './icon-192.png', './icon-512.png'];
+
+self.addEventListener('install', (event) => {
+  self.skipWaiting();
+  event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.addAll(PRECACHE).catch(() => {})));
+});
+
+self.addEventListener('activate', (event) => {
+  event.waitUntil(
+    caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k))))
+      .then(() => self.clients.claim())
+  );
+});
+
+self.addEventListener('fetch', (event) => {
+  if (event.request.method !== 'GET') return;
+  const req = event.request;
+  // Network-first untuk navigasi HTML agar update di GitHub Pages langsung terlihat
+  if (req.mode === 'navigate' || req.destination === 'document') {
+    event.respondWith(
+      fetch(req).then((res) => {
+        const copy = res.clone();
+        caches.open(CACHE_NAME).then((c) => c.put(req, copy));
+        return res;
+      }).catch(() => caches.match(req))
+    );
+    return;
   }
-}</pre>
-<!-- ... existing code ... -->
+  event.respondWith(caches.match(req).then((cached) => cached || fetch(req)));
+});
+`;
+            const blob = new Blob([swCode], { type: 'application/javascript' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = 'sw.js';
+            a.click();
+            URL.revokeObjectURL(url);
+        };
+
+        window.downloadAllPwaFiles = () => {
+            downloadPwaIcon(192);
+            setTimeout(() => downloadPwaIcon(512), 250);
+            setTimeout(() => downloadManifest(), 500);
+            setTimeout(() => downloadServiceWorker(), 750);
+            showToast('4 file pendamping PWA sedang diunduh!', 'success');
+        };
+
+        // Install prompt PWA
+        window.addEventListener('beforeinstallprompt', (e) => {
+            e.preventDefault();
+            state.deferredInstallPrompt = e;
+            document.getElementById('header-install-btn')?.classList.remove('hidden');
+            document.getElementById('auth-install-btn')?.classList.remove('hidden');
+        });
+
+        window.triggerPwaInstall = async () => {
+            if (!state.deferredInstallPrompt) {
+                showToast('Gunakan menu browser → Install / Tambahkan ke layar utama.', 'info');
+                return;
+            }
+            state.deferredInstallPrompt.prompt();
+            await state.deferredInstallPrompt.userChoice;
+            state.deferredInstallPrompt = null;
+        };
+
+        // Registrasi Service Worker secara aman (hanya http/https)
+        if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.protocol === 'http:')) {
+            window.addEventListener('load', () => {
+                navigator.serviceWorker.register('./sw.js').catch(() => {});
+            });
+        }
+
+        // Start Aplikasi
+        initFirebaseConnection();
+    </script>
+</body>
+</html>
