@@ -1,0 +1,110 @@
+<!-- ... existing code ... -->
+                    <!-- Indikator Live Sync -->
+                    <button type="button" id="sync-indicator" onclick="reconnectSyncIfNeeded()" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold border bg-amber-50 text-amber-700 border-amber-200">
+                        <span class="w-2 h-2 rounded-full bg-amber-500 animate-pulse"></span>
+                        <span class="hidden sm:inline">Menyambung...</span>
+                    </button>
+
+                    <!-- Badge Project ID Aktif -->
+                    <span id="header-project-badge" class="hidden xl:inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-mono font-semibold bg-slate-100 text-slate-600 border border-slate-200" title="Proyek Cloud Firestore Aktif">
+                        <i data-lucide="database" class="w-3 h-3 text-industrial-700"></i>
+                        <span>kontrol-produksi-workshop</span>
+                    </span>
+
+                    <!-- Tombol Pasang App (PWA) -->
+<!-- ... existing code ... -->
+        // ==========================================================
+        // KONFIGURASI FIREBASE PRIBADI (PROYEK: kontrol-produksi-workshop)
+        // Konfigurasi ini sudah terpasang langsung agar sinkron real-time
+        // di HP & Windows saat di-deploy ke GitHub Pages.
+        // ==========================================================
+        const MANUAL_APP_ID = 'workshop-produksi';
+        const MANUAL_FIREBASE_CONFIG = {
+            apiKey: "AIzaSyAJZGCTAO7-p7YEKCIMyQyudHy6LvP4s1k",
+            authDomain: "kontrol-produksi-workshop.firebaseapp.com",
+            projectId: "kontrol-produksi-workshop",
+            storageBucket: "kontrol-produksi-workshop.firebasestorage.app",
+            messagingSenderId: "212505164972",
+            appId: "1:212505164972:web:f0cf70db20628f70bdb309"
+        };
+
+        const hasManualConfig = !!(MANUAL_FIREBASE_CONFIG.apiKey && MANUAL_FIREBASE_CONFIG.projectId);
+        const appId = hasManualConfig
+            ? MANUAL_APP_ID
+            : (typeof __app_id !== 'undefined' ? __app_id : MANUAL_APP_ID);
+        const firebaseConfig = hasManualConfig
+            ? MANUAL_FIREBASE_CONFIG
+            : (typeof __firebase_config !== 'undefined' ? JSON.parse(__firebase_config) : MANUAL_FIREBASE_CONFIG);
+
+        let app = null;
+        let auth = null;
+        let db = null;
+        const isFirebaseConfigured = !!(firebaseConfig && firebaseConfig.apiKey && firebaseConfig.projectId);
+
+        if (isFirebaseConfigured) {
+            app = initializeApp(firebaseConfig);
+            auth = getAuth(app);
+            db = getFirestore(app);
+        }
+
+        // Helper path koleksi Cloud Firestore (langsung top-level saat memakai MANUAL_FIREBASE_CONFIG)
+        const colRef = (name) => hasManualConfig
+            ? collection(db, name)
+            : collection(db, 'artifacts', appId, 'public', 'data', name);
+        const docRef = (name, id) => hasManualConfig
+            ? doc(db, name, id)
+            : doc(db, 'artifacts', appId, 'public', 'data', name, id);
+<!-- ... existing code ... -->
+        async function initFirebaseConnection() {
+            if (!isFirebaseConfigured) {
+                document.getElementById('auth-checking').classList.add('hidden');
+                document.getElementById('auth-config-missing').classList.remove('hidden');
+                setSyncState('error', 'Konfigurasi Firebase belum diisi.');
+                lucide.createIcons();
+                return;
+            }
+            const projBadge = document.getElementById('header-project-badge');
+            if (projBadge) {
+                projBadge.innerHTML = `<i data-lucide="database" class="w-3 h-3 text-industrial-700"></i><span>${escapeHtml(firebaseConfig.projectId)}</span>`;
+            }
+            setSyncState('connecting', 'Menghubungkan ke Cloud Firestore...');
+            try {
+                if (!hasManualConfig && typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                    await signInWithCustomToken(auth, __initial_auth_token);
+                } else if (!auth.currentUser) {
+                    await signInAnonymously(auth);
+                }
+                state.authReady = true;
+                setSyncState('live');
+                startUserAccountWatcher();
+                await restoreSessionIfExists();
+            } catch (err) {
+                console.error('Koneksi Firebase latar belakang gagal:', err);
+                setSyncState('error', 'Perlu setup Firebase Console.');
+                document.getElementById('auth-checking').classList.add('hidden');
+                document.getElementById('auth-forms-wrapper').classList.remove('hidden');
+
+                let helpMsg = 'Tidak dapat terhubung ke Cloud Firestore.';
+                if (err.code === 'auth/operation-not-allowed') {
+                    helpMsg = 'Aktifkan metode login Anonymous di Firebase Console → Authentication → Sign-in method → Anonymous → Enable.';
+                } else if (err.code === 'auth/unauthorized-domain') {
+                    helpMsg = 'Domain belum diizinkan. Tambahkan domain GitHub Anda (contoh: username.github.io) di Firebase Console → Authentication → Settings → Authorized domains.';
+                } else if (err.code === 'permission-denied') {
+                    helpMsg = 'Akses Firestore ditolak (permission-denied). Pastikan Rules Firestore mengizinkan read/write untuk request.auth != null.';
+                }
+                showAuthAlert(helpMsg);
+            }
+            lucide.createIcons();
+        }
+<!-- ... existing code ... -->
+                                <pre id="firestore-rules-code" class="text-[11px] font-mono bg-slate-950 p-4 rounded-xl overflow-x-auto leading-relaxed text-emerald-300">rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Aturan untuk proyek pribadi: kontrol-produksi-workshop
+    // Koleksi: purchase_orders, spks, daily_logs, stations, user_accounts, workshop_settings
+    match /{collectionName}/{docId} {
+      allow read, write: if request.auth != null;
+    }
+  }
+}</pre>
+<!-- ... existing code ... -->

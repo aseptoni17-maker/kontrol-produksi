@@ -1,0 +1,321 @@
+{
+  "purchase_orders": [
+    {
+      "id": "po-demo-1",
+      "poDate": "2026-11-25",
+      "poNumber": "PO/MIN/2026/11-014",
+      "customerName": "PT Mitra Industri Nusantara",
+      "itemName": "Modular Belt Conveyor 400 x 3000 mm",
+      "quantity": 2,
+      "unit": "Unit",
+      "dueDate": "2026-12-20",
+      "progress": 100,
+      "status": "Terkirim",
+      "notes": "Pengiriman via ekspedisi internal, BAST sudah ditandatangani.",
+      "isDemo": true,
+      "createdAt": "2026-12-30T07:59:57.037Z",
+      "updatedAt": "2026-12-30T07:59:57.037Z",
+      "updatedBy": "Asep Toni"
+    },
+    {
+      "id": "po-demo-2",
+      "poDate": "2026-12-05",
+      "poNumber": "PO/KLS/2026/12-003",
+      "customerName": "PT Karya Logam Sejahtera",
+      "itemName": "Panel Kontrol Reversing Conveyor 4 Jalur",
+      "quantity": 1,
+      "unit": "Set",
+      "dueDate": "2026-12-28",
+      "progress": 100,
+      "status": "Selesai",
+      "notes": "Siap diambil oleh tim logistik customer.",
+      "isDemo": true,
+      "createdAt": "2026-12-30T07:59:57.037Z",
+      "updatedAt": "2026-12-30T07:59:57.037Z",
+      "updatedBy": "Asep Toni"
+    },
+    {
+      "id": "po-demo-3",
+      "poDate": "2026-12-12",
+      "poNumber": "PO/BTU/2026/12-008",
+      "customerName": "PT Baja Teknik Utama",
+      "itemName": "Rangka Hopper & Chute SS304",
+      "quantity": 4,
+      "unit": "Unit",
+      "dueDate": "2027-01-03",
+      "progress": 75,
+      "status": "QC / Siap Kirim",
+      "notes": "Tahap finishing las TIG & inspeksi dimensi.",
+      "isDemo": true,
+      "createdAt": "2026-12-30T07:59:57.037Z",
+      "updatedAt": "2026-12-30T07:59:57.037Z",
+      "updatedBy": "Asep Toni"
+    },
+    {
+      "id": "po-demo-4",
+      "poDate": "2026-12-14",
+      "poNumber": "PO/PAE/2026/12-012",
+      "customerName": "PT Prima Automasi Engineering",
+      "itemName": "Roller Conveyor Lengkung 90° R400/R800",
+      "quantity": 3,
+      "unit": "Unit",
+      "dueDate": "2026-12-27",
+      "progress": 45,
+      "status": "Diproses",
+      "notes": "Kendala stok bearing, sudah dikejar supplier.",
+      "isDemo": true,
+      "createdAt": "2026-12-30T07:59:57.037Z",
+      "updatedAt": "2026-12-30T07:59:57.037Z",
+      "updatedBy": "Asep Toni"
+    },
+    {
+      "id": "po-demo-5",
+      "poDate": "2026-12-21",
+      "poNumber": "PO/SPT/2026/12-019",
+      "customerName": "CV Surya Pratama Teknik",
+      "itemName": "Shaft Pulley & Machining Flange Custom",
+      "quantity": 20,
+      "unit": "Pcs",
+      "dueDate": "2027-01-11",
+      "progress": 30,
+      "status": "Diproses",
+      "notes": "Material AS S45C toleransi H7.",
+      "isDemo": true,
+      "createdAt": "2026-12-30T07:59:57.037Z",
+      "updatedAt": "2026-12-30T07:59:57.037Z",
+      "updatedBy": "Asep Toni"
+    },
+    {
+      "id": "po-demo-6",
+      "poDate": "2026-12-27",
+      "poNumber": "PO/AMN/2026/12-025",
+      "customerName": "PT Aneka Mesin Nusantara",
+      "itemName": "Mobile Belt Conveyor UNP 100 Lebar 600 mm",
+      "quantity": 1,
+      "unit": "Unit",
+      "dueDate": "2027-01-20",
+      "progress": 0,
+      "status": "Baru",
+      "notes": "Menunggu approval gambar kerja final.",
+      "isDemo": true,
+      "createdAt": "2026-12-30T07:59:57.037Z",
+      "updatedAt": "2026-12-30T07:59:57.037Z",
+      "updatedBy": "Asep Toni"
+    }
+  ],
+  "stations": [
+    {
+      "id": "bubut-1",
+      "name": "Bubut 1",
+      "category": "Bubut",
+      "order": 1,
+      "status": "Aktif",
+      "desc": "Mesin bubut manual Ø400 x 1000mm",
+      "isDemo": true
+    },
+    {
+      "id": "bubut-2",
+      "name": "Bubut 2",
+      "category": "Bubut",
+      "order": 2,
+      "status": "Aktif",
+      "desc": "Mesin bubut presisi poros & bush",
+      "isDemo": true
+    },
+    {
+      "id": "bubut-3",
+      "name": "Bubut 3",
+      "category": "Bubut",
+      "order": 3,
+      "status": "Maintenance",
+      "desc": "Perawatan rutin chuck & leadscrew",
+      "isDemo": true
+    },
+    {
+      "id": "milling-1",
+      "name": "Milling 1",
+      "category": "Milling",
+      "order": 4,
+      "status": "Aktif",
+      "desc": "Vertical milling keyway & bracket",
+      "isDemo": true
+    },
+    {
+      "id": "milling-2",
+      "name": "Milling 2",
+      "category": "Milling",
+      "order": 5,
+      "status": "Aktif",
+      "desc": "Milling heavy duty base plate",
+      "isDemo": true
+    },
+    {
+      "id": "milling-3",
+      "name": "Milling 3",
+      "category": "Milling",
+      "order": 6,
+      "status": "Aktif",
+      "desc": "Milling slot & drilling presisi",
+      "isDemo": true
+    },
+    {
+      "id": "fab-1",
+      "name": "Tim Fabrikasi 1",
+      "category": "Fabrikasi",
+      "order": 7,
+      "status": "Aktif",
+      "desc": "Pengelasan MIG/TIG & frame UNP",
+      "isDemo": true
+    },
+    {
+      "id": "fab-2",
+      "name": "Tim Fabrikasi 2",
+      "category": "Fabrikasi",
+      "order": 8,
+      "status": "Aktif",
+      "desc": "Assembly conveyor, panel & finishing",
+      "isDemo": true
+    }
+  ],
+  "spks": [
+    {
+      "id": "spk-demo-1",
+      "no": "SPK-2026-001",
+      "project": "Belt Conveyor Lurus 600mm Frame UNP 100",
+      "client": "PT Mitra Industri Nusantara",
+      "qty": 2,
+      "priority": "Urgent",
+      "status": "Dalam Proses",
+      "poId": "po-demo-4",
+      "poNumber": "PO/PAE/2026/12-012",
+      "startDate": "2026-12-28",
+      "targetDate": "2027-01-02",
+      "isDemo": true,
+      "notes": "UNP 100x50, Plat SS304 t=3mm, Belt PVC hijau 2 ply, Gearmotor 1.5kW.",
+      "createdAt": "2026-12-30T07:59:57.037Z",
+      "routing": [
+        {
+          "id": "r1",
+          "stationId": "fab-1",
+          "name": "Potong & las frame UNP 100",
+          "status": "Selesai"
+        },
+        {
+          "id": "r2",
+          "stationId": "bubut-1",
+          "name": "Machining poros roller drive Ø40mm",
+          "status": "Proses"
+        },
+        {
+          "id": "r3",
+          "stationId": "milling-1",
+          "name": "Keyway & lubang baut bearing",
+          "status": "Menunggu"
+        },
+        {
+          "id": "r4",
+          "stationId": "fab-2",
+          "name": "Assembly belt & uji putar",
+          "status": "Menunggu"
+        }
+      ]
+    },
+    {
+      "id": "spk-demo-2",
+      "no": "SPK-2026-002",
+      "project": "Panel Kontrol Reversing Conveyor & PLC",
+      "client": "PT Karya Logam Sejahtera",
+      "qty": 1,
+      "priority": "Tinggi",
+      "status": "Dalam Proses",
+      "poId": "po-demo-2",
+      "poNumber": "PO/KLS/2026/12-003",
+      "startDate": "2026-12-29",
+      "targetDate": "2027-01-04",
+      "isDemo": true,
+      "notes": "Box 600x800 IP54, MCB Schneider, Kontaktor LC1D, PLC Compact.",
+      "createdAt": "2026-12-30T07:59:57.037Z",
+      "routing": [
+        {
+          "id": "r5",
+          "stationId": "fab-2",
+          "name": "Layout base plate & DIN rail",
+          "status": "Selesai"
+        },
+        {
+          "id": "r6",
+          "stationId": "fab-2",
+          "name": "Wiring daya 3-phase & label kabel",
+          "status": "Proses"
+        },
+        {
+          "id": "r7",
+          "stationId": "fab-2",
+          "name": "Simulasi I/O PLC & test E-Stop",
+          "status": "Menunggu"
+        }
+      ]
+    },
+    {
+      "id": "spk-demo-3",
+      "no": "SPK-2026-003",
+      "project": "Machining Poros & Roller Drive (20 Pcs)",
+      "client": "CV Surya Pratama Teknik",
+      "qty": 20,
+      "priority": "Normal",
+      "status": "QC / Finishing",
+      "poId": "po-demo-5",
+      "poNumber": "PO/SPT/2026/12-019",
+      "startDate": "2026-12-26",
+      "targetDate": "2026-12-31",
+      "isDemo": true,
+      "notes": "As S45C Ø60mm, toleransi H7 pada dudukan bearing.",
+      "createdAt": "2026-12-30T07:59:57.037Z",
+      "routing": [
+        {
+          "id": "r8",
+          "stationId": "bubut-2",
+          "name": "Bubut kasar & finishing poros",
+          "status": "Selesai"
+        },
+        {
+          "id": "r9",
+          "stationId": "milling-2",
+          "name": "Pembuatan spi (keyway) 10mm",
+          "status": "Selesai"
+        }
+      ]
+    }
+  ],
+  "logs": [
+    {
+      "id": "log-demo-1",
+      "date": "2026-12-30",
+      "spkId": "spk-demo-1",
+      "stationId": "bubut-1",
+      "operator": "Budi Santoso",
+      "start": "08:00",
+      "end": "12:00",
+      "durationMinutes": 240,
+      "qty": 4,
+      "notes": "Pembubutan poros presisi sesuai gambar",
+      "isDemo": true,
+      "createdAt": "2026-12-30T07:59:57.037Z"
+    },
+    {
+      "id": "log-demo-2",
+      "date": "2026-12-30",
+      "spkId": "spk-demo-2",
+      "stationId": "fab-2",
+      "operator": "Agus Setiawan",
+      "start": "08:30",
+      "end": "11:45",
+      "durationMinutes": 195,
+      "qty": 1,
+      "notes": "Pemasangan ducting & DIN rail selesai",
+      "isDemo": true,
+      "createdAt": "2026-12-30T07:59:57.037Z"
+    }
+  ],
+  "exportedAt": "2026-12-30T08:00:42.416Z"
+}
