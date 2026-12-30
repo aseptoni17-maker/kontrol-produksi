@@ -533,8 +533,8 @@
           <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm space-y-3">
             <h3 class="text-sm font-bold text-slate-800 flex items-center gap-2"><i data-lucide="database" class="w-4 h-4 text-blue-600"></i> Backup &amp; Restore JSON</h3>
             <p class="text-xs text-slate-500 leading-relaxed">Simpan file backup di komputer lokal atau Google Drive pribadi — <strong>jangan di-upload ke repositori GitHub Public</strong>.</p>
-            <div class="flex flex-wrap gap-2">
-              <button type="button" id="btn-backup-json" class="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold flex items-center gap-1.5 transition">
+            <div class="admin-only flex flex-wrap gap-2">
+              <button type="button" id="btn-backup-json" class="admin-only px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold flex items-center gap-1.5 transition">
                 <i data-lucide="download" class="w-4 h-4"></i> Unduh Backup JSON
               </button>
               <label class="admin-only cursor-pointer px-3.5 py-2 rounded-xl bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 text-xs font-semibold flex items-center gap-1.5 transition">
@@ -542,6 +542,10 @@
                 <input id="input-restore-json" type="file" accept=".json,application/json" class="hidden" />
               </label>
             </div>
+            <p id="backup-viewer-note" class="hidden text-[11px] font-medium text-amber-800 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2 flex items-center gap-1.5">
+              <i data-lucide="lock" class="w-3.5 h-3.5 shrink-0 text-amber-600"></i>
+              <span>Hanya <strong>Admin</strong> yang dapat mengunduh atau memulihkan file Backup JSON.</span>
+            </p>
           </div>
           <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm space-y-3">
             <h3 class="text-sm font-bold text-slate-800 flex items-center gap-2"><i data-lucide="sparkles" class="w-4 h-4 text-amber-500"></i> Data Awal Workshop</h3>
@@ -1419,6 +1423,7 @@ service cloud.firestore {
       document.querySelectorAll('.admin-only').forEach(el => {
         el.classList.toggle('hidden', !admin);
       });
+      $('backup-viewer-note')?.classList.toggle('hidden', admin);
       $('users-viewer-notice').classList.toggle('hidden', admin);
       $('users-admin-panel').classList.toggle('hidden', !admin);
       if (!admin && state.currentUser) {
@@ -2616,6 +2621,7 @@ service cloud.firestore {
 
       // Backup / Restore JSON
       $('btn-backup-json').onclick = () => {
+        if (!requireAdmin()) return;
         const payload = {
           app: 'KontrolProduksi',
           exportedAt: new Date().toISOString(),
