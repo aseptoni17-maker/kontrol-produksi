@@ -1,0 +1,2826 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>KontrolProduksi — Manajemen Workshop &amp; Fabrikasi</title>
+  <meta name="description" content="Aplikasi manajemen produksi workshop, Daftar PO, SPK Kartu Kerja, Kanban, dan Log Harian Operator dengan sinkronisasi real-time." />
+  <meta name="theme-color" content="#0f172a" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="KontrolProduksi" />
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png" />
+  <link rel="apple-touch-icon" href="./icon-192.png" />
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    if (window.tailwind) {
+      tailwind.config = {
+        theme: {
+          extend: {
+            fontFamily: {
+              sans: ['Inter', 'system-ui', '-apple-system', 'Segoe UI', 'Roboto', 'sans-serif']
+            }
+          }
+        }
+      };
+    }
+  </script>
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js"></script>
+  <!-- Chart.js -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+
+  <style>
+    :root { color-scheme: light; }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: Inter, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+      background-color: #f1f5f9;
+      color: #0f172a;
+      -webkit-font-smoothing: antialiased;
+    }
+    .hidden { display: none !important; }
+    .bg-grid-dark {
+      background-color: #0f172a;
+      background-image: linear-gradient(rgba(148, 163, 184, 0.08) 1px, transparent 1px),
+                        linear-gradient(90deg, rgba(148, 163, 184, 0.08) 1px, transparent 1px);
+      background-size: 28px 28px;
+    }
+    .scrollbar-thin::-webkit-scrollbar { height: 6px; width: 6px; }
+    .scrollbar-thin::-webkit-scrollbar-track { background: #f1f5f9; }
+    .scrollbar-thin::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 999px; }
+    .nav-btn.active {
+      background-color: #2563eb;
+      color: #ffffff;
+      box-shadow: 0 4px 12px rgba(37, 99, 235, 0.25);
+    }
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 60;
+      background: rgba(15, 23, 42, 0.62);
+      backdrop-filter: blur(2px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 1rem;
+      overflow-y: auto;
+    }
+    .toast-enter { animation: slideIn .2s ease-out; }
+    @keyframes slideIn {
+      from { transform: translateY(14px); opacity: 0; }
+      to { transform: translateY(0); opacity: 1; }
+    }
+
+    /* Mode Cetak A4 Portrait (Kartu Kerja SPK) & Landscape (Rekap PO) */
+    #print-area { display: none; }
+    @page { size: A4 portrait; margin: 10mm; }
+    @page landscape-page { size: A4 landscape; margin: 10mm; }
+    @media print {
+      body { background: #ffffff !important; }
+      #auth-screen, #app-shell, #toast-container, .modal-backdrop { display: none !important; }
+      #print-area { display: block !important; width: 100%; }
+      #print-area.print-landscape { page: landscape-page; }
+      .print-table { width: 100%; border-collapse: collapse; font-size: 11px; }
+      .print-table th, .print-table td { border: 1px solid #334155; padding: 5px 7px; text-align: left; }
+      .print-table th { background: #e2e8f0 !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    }
+  </style>
+</head>
+<body class="min-h-screen bg-slate-100 text-slate-900">
+
+  <!-- ==================== AREA CETAK (KHUSUS PRINT) ==================== -->
+  <div id="print-area"></div>
+
+  <!-- ==================== NOTIFIKASI TOAST ==================== -->
+  <div id="toast-container" class="fixed bottom-4 right-4 z-[80] flex flex-col gap-2 max-w-sm w-[calc(100vw-2rem)]"></div>
+
+  <!-- ==================== LAYAR LOGIN / DAFTAR ==================== -->
+  <section id="auth-screen" class="min-h-screen bg-grid-dark flex items-center justify-center p-4">
+    <div class="w-full max-w-md bg-white rounded-2xl shadow-2xl overflow-hidden border border-slate-200/80">
+      <div class="bg-slate-900 px-6 pt-7 pb-6 text-center text-white relative">
+        <div class="w-14 h-14 mx-auto rounded-2xl bg-blue-600 flex items-center justify-center shadow-lg shadow-blue-600/30 mb-3">
+          <i data-lucide="factory" class="w-8 h-8"></i>
+        </div>
+        <h1 class="text-2xl font-bold tracking-tight">KontrolProduksi</h1>
+        <p class="text-xs text-slate-300 mt-1">Manajemen Workshop &amp; Fabrikasi &bull; Cloud Sync</p>
+        <div class="mt-3 flex items-center justify-center gap-2">
+          <span id="auth-sync-badge" class="inline-flex items-center gap-1.5 text-[11px] font-medium px-2.5 py-1 rounded-full bg-slate-800 text-amber-300 border border-slate-700">
+            <span class="w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span>
+            Menghubungkan ke server...
+          </span>
+        </div>
+      </div>
+
+      <div class="p-6">
+        <!-- Switch Tab Masuk / Daftar -->
+        <div class="grid grid-cols-2 bg-slate-100 p-1 rounded-xl mb-5">
+          <button type="button" id="tab-login-btn" class="py-2 text-sm font-semibold rounded-lg bg-white text-slate-900 shadow-sm transition">Masuk</button>
+          <button type="button" id="tab-register-btn" class="py-2 text-sm font-semibold rounded-lg text-slate-500 hover:text-slate-800 transition">Daftar Akun Baru</button>
+        </div>
+
+        <!-- Alert Login -->
+        <div id="auth-alert" class="hidden mb-4 p-3 rounded-xl text-xs font-medium leading-relaxed border"></div>
+
+        <!-- Status Pengecekan Awal -->
+        <div id="auth-checking" class="mb-4 p-3 rounded-xl bg-blue-50 border border-blue-200 text-blue-800 text-xs flex items-center gap-2">
+          <i data-lucide="loader-2" class="w-4 h-4 animate-spin shrink-0"></i>
+          <span>Memeriksa koneksi database Cloud Firestore...</span>
+        </div>
+
+        <!-- Form Masuk -->
+        <form id="login-form" class="space-y-4">
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1.5">Email</label>
+            <div class="relative">
+              <i data-lucide="mail" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
+              <input id="login-email" type="email" required autocomplete="email" placeholder="nama@perusahaan.com"
+                class="w-full pl-9 pr-3 py-2.5 text-sm border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500" />
+            </div>
+          </div>
+          <div>
+            <div class="flex items-center justify-between mb-1.5">
+              <label class="block text-xs font-semibold text-slate-700">Password</label>
+              <button type="button" id="btn-forgot-pass" class="text-[11px] font-semibold text-blue-600 hover:underline">Lupa password?</button>
+            </div>
+            <div class="relative">
+              <i data-lucide="lock" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
+              <input id="login-password" type="password" required autocomplete="current-password" placeholder="Masukkan password"
+                class="w-full pl-9 pr-10 py-2.5 text-sm border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500" />
+              <button type="button" data-toggle-pass="login-password" class="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600" aria-label="Tampilkan password">
+                <i data-lucide="eye" class="w-4 h-4"></i>
+              </button>
+            </div>
+          </div>
+          <button type="submit" id="btn-login-submit" class="w-full py-2.5 px-4 bg-blue-600 hover:bg-blue-700 text-white font-semibold text-sm rounded-xl shadow-md shadow-blue-600/20 flex items-center justify-center gap-2 transition disabled:opacity-60">
+            <i data-lucide="log-in" class="w-4 h-4"></i>
+            Masuk ke Aplikasi
+          </button>
+        </form>
+
+        <!-- Form Daftar Akun -->
+        <form id="register-form" class="space-y-3.5 hidden">
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1.5">Nama Lengkap</label>
+            <div class="relative">
+              <i data-lucide="user" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
+              <input id="reg-name" type="text" required placeholder="Contoh: Asep Toni"
+                class="w-full pl-9 pr-3 py-2.5 text-sm border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500" />
+            </div>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1.5">Email</label>
+            <div class="relative">
+              <i data-lucide="mail" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
+              <input id="reg-email" type="email" required autocomplete="email" placeholder="nama@perusahaan.com"
+                class="w-full pl-9 pr-3 py-2.5 text-sm border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500" />
+            </div>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1.5">Password</label>
+              <input id="reg-password" type="password" required minlength="6" autocomplete="new-password" placeholder="Min. 6 karakter"
+                class="w-full px-3 py-2.5 text-sm border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1.5">Konfirmasi Password</label>
+              <input id="reg-confirm" type="password" required minlength="6" autocomplete="new-password" placeholder="Ulangi password"
+                class="w-full px-3 py-2.5 text-sm border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500" />
+            </div>
+          </div>
+          <p id="reg-role-hint" class="text-[11px] text-slate-500 bg-slate-50 border border-slate-200 rounded-lg p-2.5 leading-relaxed">
+            Pendaftar pertama otomatis menjadi <strong>Admin Utama</strong>. Pendaftar berikutnya berstatus <strong>Viewer (Hanya Lihat)</strong> hingga diubah oleh Admin.
+          </p>
+          <button type="submit" id="btn-reg-submit" class="w-full py-2.5 px-4 bg-slate-900 hover:bg-slate-800 text-white font-semibold text-sm rounded-xl shadow-md flex items-center justify-center gap-2 transition disabled:opacity-60">
+            <i data-lucide="user-plus" class="w-4 h-4"></i>
+            Buat Akun
+          </button>
+        </form>
+
+        <div class="mt-5 pt-4 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-400">
+          <span id="auth-project-label">Project: kontrol-produksi-workshop</span>
+          <button type="button" id="btn-clear-sw-auth" class="text-blue-600 hover:underline font-medium">Muat Ulang Cache</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== SHELL UTAMA APLIKASI ==================== -->
+  <div id="app-shell" class="min-h-screen flex flex-col hidden">
+    <!-- Top Header -->
+    <header class="bg-slate-900 text-white sticky top-0 z-40 shadow-md border-b border-slate-800">
+      <div class="max-w-[1440px] mx-auto px-3 sm:px-5 h-16 flex items-center justify-between gap-2">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <div class="w-9 h-9 rounded-xl bg-blue-600 flex items-center justify-center shrink-0">
+            <i data-lucide="factory" class="w-5 h-5"></i>
+          </div>
+          <div class="min-w-0">
+            <div class="flex items-center gap-2">
+              <span class="font-bold text-sm sm:text-base tracking-tight truncate">KontrolProduksi</span>
+              <span id="header-project-badge" class="hidden md:inline-flex text-[10px] font-mono px-2 py-0.5 rounded bg-slate-800 text-slate-300 border border-slate-700">kontrol-produksi-workshop</span>
+            </div>
+            <div class="flex items-center gap-2 mt-0.5">
+              <span id="sync-badge" class="inline-flex items-center gap-1 text-[10px] font-semibold px-1.5 py-0.2 rounded-full bg-emerald-500/20 text-emerald-300">
+                <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span> Live Sync
+              </span>
+              <span id="header-role-badge" class="text-[10px] font-semibold px-1.5 py-0.2 rounded-full bg-blue-500/20 text-blue-300">Admin</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+          <button type="button" id="btn-install-pwa" class="hidden px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold items-center gap-1.5 transition">
+            <i data-lucide="download" class="w-3.5 h-3.5"></i>
+            <span class="hidden sm:inline">Pasang App</span>
+          </button>
+          <button type="button" id="btn-pwa-guide" title="Panduan Pasang PWA &amp; Unduh File" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-medium flex items-center gap-1.5 transition">
+            <i data-lucide="smartphone" class="w-3.5 h-3.5"></i>
+            <span class="hidden lg:inline">Paket PWA</span>
+          </button>
+          <div class="hidden sm:flex flex-col text-right leading-tight px-2 border-l border-slate-700">
+            <span id="header-user-name" class="text-xs font-semibold text-white truncate max-w-[140px]">User</span>
+            <span id="header-user-email" class="text-[10px] text-slate-400 truncate max-w-[140px]">email</span>
+          </div>
+          <button type="button" id="btn-logout" class="p-2 sm:px-3 sm:py-1.5 rounded-lg bg-slate-800 hover:bg-red-600 text-slate-200 hover:text-white text-xs font-semibold flex items-center gap-1.5 transition" title="Keluar">
+            <i data-lucide="log-out" class="w-4 h-4"></i>
+            <span class="hidden sm:inline">Keluar</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Bar Navigasi Horizontal -->
+      <nav class="bg-slate-900/95 border-t border-slate-800">
+        <div class="max-w-[1440px] mx-auto px-2 sm:px-5 flex items-center gap-1 overflow-x-auto scrollbar-thin py-1.5">
+          <button type="button" data-tab="dashboard" class="nav-btn active px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-300 hover:text-white hover:bg-slate-800 whitespace-nowrap flex items-center gap-1.5 transition">
+            <i data-lucide="layout-dashboard" class="w-3.5 h-3.5"></i> Dashboard
+          </button>
+          <button type="button" data-tab="po" class="nav-btn px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-300 hover:text-white hover:bg-slate-800 whitespace-nowrap flex items-center gap-1.5 transition">
+            <i data-lucide="file-spreadsheet" class="w-3.5 h-3.5"></i> Daftar PO
+            <span id="nav-po-count" class="ml-0.5 text-[10px] px-1.5 py-0.2 rounded-full bg-slate-800 text-slate-200">0</span>
+          </button>
+          <button type="button" data-tab="spk" class="nav-btn px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-300 hover:text-white hover:bg-slate-800 whitespace-nowrap flex items-center gap-1.5 transition">
+            <i data-lucide="clipboard-list" class="w-3.5 h-3.5"></i> Manajemen SPK
+            <span id="nav-spk-count" class="ml-0.5 text-[10px] px-1.5 py-0.2 rounded-full bg-slate-800 text-slate-200">0</span>
+          </button>
+          <button type="button" data-tab="kanban" class="nav-btn px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-300 hover:text-white hover:bg-slate-800 whitespace-nowrap flex items-center gap-1.5 transition">
+            <i data-lucide="columns-3" class="w-3.5 h-3.5"></i> Kanban
+          </button>
+          <button type="button" data-tab="logs" class="nav-btn px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-300 hover:text-white hover:bg-slate-800 whitespace-nowrap flex items-center gap-1.5 transition">
+            <i data-lucide="clock" class="w-3.5 h-3.5"></i> Log Harian
+          </button>
+          <button type="button" data-tab="master" class="nav-btn px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-300 hover:text-white hover:bg-slate-800 whitespace-nowrap flex items-center gap-1.5 transition">
+            <i data-lucide="settings" class="w-3.5 h-3.5"></i> Stasiun &amp; Backup
+          </button>
+          <button type="button" data-tab="users" class="nav-btn px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-300 hover:text-white hover:bg-slate-800 whitespace-nowrap flex items-center gap-1.5 transition">
+            <i data-lucide="shield-check" class="w-3.5 h-3.5"></i> Kelola Pengguna
+          </button>
+        </div>
+      </nav>
+    </header>
+
+    <!-- Banner Khusus Viewer (Read-only) -->
+    <div id="viewer-banner" class="hidden bg-amber-50 border-b border-amber-200 text-amber-900">
+      <div class="max-w-[1440px] mx-auto px-4 py-2 text-xs font-medium flex items-center gap-2">
+        <i data-lucide="eye" class="w-4 h-4 shrink-0 text-amber-600"></i>
+        <span><strong>Mode Hanya Lihat (Viewer):</strong> Data terbarui otomatis secara real-time, tetapi hanya <strong>Admin</strong> yang dapat menambah, mengubah, atau menghapus data.</span>
+      </div>
+    </div>
+
+    <!-- Konten Utama -->
+    <main class="flex-1 max-w-[1440px] w-full mx-auto px-3 sm:px-5 py-5 space-y-5">
+
+      <!-- TAB 1: DASHBOARD -->
+      <section id="tab-dashboard" class="tab-panel space-y-5">
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+          <div>
+            <h2 class="text-xl font-bold text-slate-900">Dashboard Produksi Workshop</h2>
+            <p class="text-xs text-slate-500">Ringkasan beban 8 stasiun kerja, PO prioritas, progres SPK, dan jam kerja operator.</p>
+          </div>
+          <div class="text-xs text-slate-500 bg-white px-3 py-1.5 rounded-lg border border-slate-200 self-start sm:self-auto" id="dashboard-date-label"></div>
+        </div>
+
+        <!-- KPI Cards -->
+        <div id="dashboard-kpis" class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3"></div>
+
+        <!-- Charts -->
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+            <h3 class="text-sm font-bold text-slate-800 mb-3">Distribusi Status SPK</h3>
+            <div class="h-60 relative flex items-center justify-center">
+              <canvas id="chart-spk-status"></canvas>
+            </div>
+          </div>
+          <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+            <h3 class="text-sm font-bold text-slate-800 mb-3">Beban Pekerjaan per Stasiun</h3>
+            <div class="h-60 relative">
+              <canvas id="chart-station-load"></canvas>
+            </div>
+          </div>
+        </div>
+
+        <!-- Grid Stasiun Kerja -->
+        <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+          <div class="flex items-center justify-between mb-3">
+            <h3 class="text-sm font-bold text-slate-800">Status Stasiun Kerja &amp; Tim Fabrikasi</h3>
+            <span class="text-[11px] text-slate-500" id="station-summary-text">0 stasiun aktif</span>
+          </div>
+          <div id="dashboard-stations" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3"></div>
+        </div>
+
+        <!-- PO Prioritas & SPK Aktif -->
+        <div class="grid grid-cols-1 xl:grid-cols-2 gap-4">
+          <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+            <div class="flex items-center justify-between mb-3">
+              <h3 class="text-sm font-bold text-slate-800">5 PO Prioritas (Terdekat Due Date)</h3>
+              <button type="button" data-goto="po" class="text-xs font-semibold text-blue-600 hover:underline">Lihat semua &rarr;</button>
+            </div>
+            <div id="dashboard-po-list" class="overflow-x-auto scrollbar-thin"></div>
+          </div>
+          <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+            <div class="flex items-center justify-between mb-3">
+              <h3 class="text-sm font-bold text-slate-800">5 SPK Aktif Terbaru</h3>
+              <button type="button" data-goto="spk" class="text-xs font-semibold text-blue-600 hover:underline">Lihat semua &rarr;</button>
+            </div>
+            <div id="dashboard-spk-list" class="overflow-x-auto scrollbar-thin"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 2: DAFTAR PO -->
+      <section id="tab-po" class="tab-panel hidden space-y-4">
+        <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
+          <div>
+            <h2 class="text-xl font-bold text-slate-900">Daftar PO (Purchase Order)</h2>
+            <p class="text-xs text-slate-500">Pantau semua PO customer, due date, persentase progres, dan status PO secara real-time.</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <button type="button" id="btn-export-po-csv" class="px-3 py-2 rounded-xl bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 text-xs font-semibold flex items-center gap-1.5 transition">
+              <i data-lucide="file-down" class="w-4 h-4 text-emerald-600"></i> Ekspor CSV
+            </button>
+            <button type="button" id="btn-print-po" class="px-3 py-2 rounded-xl bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 text-xs font-semibold flex items-center gap-1.5 transition">
+              <i data-lucide="printer" class="w-4 h-4 text-slate-600"></i> Cetak Rekap A4
+            </button>
+            <button type="button" id="btn-add-po" class="admin-only px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold flex items-center gap-1.5 shadow-sm transition">
+              <i data-lucide="plus" class="w-4 h-4"></i> Tambah PO
+            </button>
+          </div>
+        </div>
+
+        <div id="po-kpis" class="grid grid-cols-2 sm:grid-cols-4 gap-3"></div>
+
+        <!-- Filter Bar -->
+        <div class="bg-white rounded-2xl border border-slate-200 p-3 shadow-sm grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+          <div class="relative lg:col-span-2">
+            <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
+            <input id="po-search" type="text" placeholder="Cari No. PO, customer, atau nama item..."
+              class="w-full pl-9 pr-3 py-2 text-xs border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500" />
+          </div>
+          <select id="po-filter-status" class="px-3 py-2 text-xs border border-slate-300 rounded-xl bg-white focus:outline-none focus:ring-2 focus:ring-blue-500">
+            <option value="">Semua Status PO</option>
+            <option value="Open">Open</option>
+            <option value="In Progress">In Progress</option>
+            <option value="On Hold">On Hold</option>
+            <option value="Selesai">Selesai</option>
+            <option value="Dibatalkan">Dibatalkan</option>
+          </select>
+          <select id="po-sort" class="px-3 py-2 text-xs border border-slate-300 rounded-xl bg-white focus:outline-none focus:ring-2 focus:ring-blue-500">
+            <option value="due_asc">Urut: Due Date Terdekat</option>
+            <option value="po_date_desc">Urut: Tanggal PO Terbaru</option>
+            <option value="po_num_asc">Urut: Nomor PO (A–Z)</option>
+            <option value="progress_desc">Urut: Progress Tertinggi</option>
+            <option value="progress_asc">Urut: Progress Terendah</option>
+          </select>
+        </div>
+
+        <!-- Tabel Daftar PO -->
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+          <div class="overflow-x-auto scrollbar-thin">
+            <table class="w-full text-xs text-left min-w-[980px]">
+              <thead class="bg-slate-800 text-white uppercase tracking-wider text-[10px]">
+                <tr>
+                  <th class="px-3 py-3 text-center w-10">No.</th>
+                  <th class="px-3 py-3">Tanggal PO</th>
+                  <th class="px-3 py-3">Nomor PO</th>
+                  <th class="px-3 py-3">Nama Customer</th>
+                  <th class="px-3 py-3">Nama Item</th>
+                  <th class="px-3 py-3 text-right">Quantity</th>
+                  <th class="px-3 py-3">Due Date</th>
+                  <th class="px-3 py-3 w-40">Progress (%)</th>
+                  <th class="px-3 py-3 text-center">Status PO</th>
+                  <th class="px-3 py-3 text-center w-36">Aksi</th>
+                </tr>
+              </thead>
+              <tbody id="po-table-body" class="divide-y divide-slate-200"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 3: MANAJEMEN SPK -->
+      <section id="tab-spk" class="tab-panel hidden space-y-4">
+        <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
+          <div>
+            <h2 class="text-xl font-bold text-slate-900">Manajemen SPK (Kartu Kerja)</h2>
+            <p class="text-xs text-slate-500">Atur routing pekerjaan per stasiun, update progres, dan cetak Kartu Kerja A4.</p>
+          </div>
+          <button type="button" id="btn-add-spk" class="admin-only px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold flex items-center gap-1.5 shadow-sm self-start md:self-auto transition">
+            <i data-lucide="plus" class="w-4 h-4"></i> Buat SPK Baru
+          </button>
+        </div>
+
+        <div class="bg-white rounded-2xl border border-slate-200 p-3 shadow-sm grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+          <div class="relative sm:col-span-2">
+            <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
+            <input id="spk-search" type="text" placeholder="Cari No. SPK, No. PO, customer, atau nama proyek..."
+              class="w-full pl-9 pr-3 py-2 text-xs border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500" />
+          </div>
+          <select id="spk-filter-status" class="px-3 py-2 text-xs border border-slate-300 rounded-xl bg-white focus:outline-none focus:ring-2 focus:ring-blue-500">
+            <option value="">Semua Status SPK</option>
+            <option value="Antrian">Antrian</option>
+            <option value="Proses">Proses</option>
+            <option value="QC">QC</option>
+            <option value="Selesai">Selesai</option>
+            <option value="Hold">Hold</option>
+          </select>
+        </div>
+
+        <div id="spk-list-container" class="grid grid-cols-1 lg:grid-cols-2 gap-4"></div>
+      </section>
+
+      <!-- TAB 4: KANBAN -->
+      <section id="tab-kanban" class="tab-panel hidden space-y-4">
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+          <div>
+            <h2 class="text-xl font-bold text-slate-900">Papan Produksi (Kanban)</h2>
+            <p class="text-xs text-slate-500">Pantau posisi setiap SPK per status produksi atau alokasi per stasiun kerja.</p>
+          </div>
+          <div class="inline-flex bg-white border border-slate-300 p-1 rounded-xl self-start">
+            <button type="button" id="kanban-mode-status" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-900 text-white transition">Per Status</button>
+            <button type="button" id="kanban-mode-station" class="px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-100 transition">Per Stasiun</button>
+          </div>
+        </div>
+        <div id="kanban-board" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3.5 items-start"></div>
+      </section>
+
+      <!-- TAB 5: LOG HARIAN OPERATOR -->
+      <section id="tab-logs" class="tab-panel hidden space-y-4">
+        <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
+          <div>
+            <h2 class="text-xl font-bold text-slate-900">Log Harian Operator</h2>
+            <p class="text-xs text-slate-500">Catatan jam kerja harian dengan perhitungan durasi otomatis &amp; ekspor CSV ramah Excel Indonesia.</p>
+          </div>
+          <div class="flex flex-wrap gap-2">
+            <button type="button" id="btn-export-log-csv" class="px-3 py-2 rounded-xl bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 text-xs font-semibold flex items-center gap-1.5 transition">
+              <i data-lucide="file-down" class="w-4 h-4 text-emerald-600"></i> Ekspor CSV Excel
+            </button>
+            <button type="button" id="btn-add-log" class="admin-only px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold flex items-center gap-1.5 shadow-sm transition">
+              <i data-lucide="plus" class="w-4 h-4"></i> Catat Log Harian
+            </button>
+          </div>
+        </div>
+
+        <div id="log-summary-cards" class="grid grid-cols-2 sm:grid-cols-3 gap-3"></div>
+
+        <div class="bg-white rounded-2xl border border-slate-200 p-3 shadow-sm grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+          <input id="log-filter-date" type="date" class="px-3 py-2 text-xs border border-slate-300 rounded-xl bg-white focus:outline-none focus:ring-2 focus:ring-blue-500" />
+          <select id="log-filter-station" class="px-3 py-2 text-xs border border-slate-300 rounded-xl bg-white focus:outline-none focus:ring-2 focus:ring-blue-500">
+            <option value="">Semua Stasiun</option>
+          </select>
+          <input id="log-search" type="text" placeholder="Cari operator, SPK, keterangan..." class="px-3 py-2 text-xs border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500" />
+        </div>
+
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+          <div class="overflow-x-auto scrollbar-thin">
+            <table class="w-full text-xs text-left min-w-[820px]">
+              <thead class="bg-slate-800 text-white uppercase tracking-wider text-[10px]">
+                <tr>
+                  <th class="px-3 py-3">Tanggal</th>
+                  <th class="px-3 py-3">Operator</th>
+                  <th class="px-3 py-3">Stasiun</th>
+                  <th class="px-3 py-3">SPK / Pekerjaan</th>
+                  <th class="px-3 py-3 text-center">Jam</th>
+                  <th class="px-3 py-3 text-right">Durasi</th>
+                  <th class="px-3 py-3 text-center">OK / NG</th>
+                  <th class="px-3 py-3">Catatan</th>
+                  <th class="px-3 py-3 text-center w-20">Aksi</th>
+                </tr>
+              </thead>
+              <tbody id="log-table-body" class="divide-y divide-slate-200"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 6: MASTER STASIUN & BACKUP -->
+      <section id="tab-master" class="tab-panel hidden space-y-4">
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+          <div>
+            <h2 class="text-xl font-bold text-slate-900">Master Stasiun &amp; Backup Data</h2>
+            <p class="text-xs text-slate-500">Kelola daftar mesin bubut, milling, tim fabrikasi, serta cadangan JSON lokal.</p>
+          </div>
+          <button type="button" id="btn-add-station" class="admin-only px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold flex items-center gap-1.5 self-start transition">
+            <i data-lucide="plus" class="w-4 h-4"></i> Tambah Stasiun
+          </button>
+        </div>
+
+        <div id="station-master-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3"></div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm space-y-3">
+            <h3 class="text-sm font-bold text-slate-800 flex items-center gap-2"><i data-lucide="database" class="w-4 h-4 text-blue-600"></i> Backup &amp; Restore JSON</h3>
+            <p class="text-xs text-slate-500 leading-relaxed">Simpan file backup di komputer lokal atau Google Drive pribadi — <strong>jangan di-upload ke repositori GitHub Public</strong>.</p>
+            <div class="flex flex-wrap gap-2">
+              <button type="button" id="btn-backup-json" class="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold flex items-center gap-1.5 transition">
+                <i data-lucide="download" class="w-4 h-4"></i> Unduh Backup JSON
+              </button>
+              <label class="admin-only cursor-pointer px-3.5 py-2 rounded-xl bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 text-xs font-semibold flex items-center gap-1.5 transition">
+                <i data-lucide="upload" class="w-4 h-4 text-blue-600"></i> Restore JSON
+                <input id="input-restore-json" type="file" accept=".json,application/json" class="hidden" />
+              </label>
+            </div>
+          </div>
+          <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm space-y-3">
+            <h3 class="text-sm font-bold text-slate-800 flex items-center gap-2"><i data-lucide="sparkles" class="w-4 h-4 text-amber-500"></i> Data Awal Workshop</h3>
+            <p class="text-xs text-slate-500 leading-relaxed">Jika database masih kosong, Admin dapat mengisi 8 stasiun kerja standar (Bubut 1–3, Milling 1–3, Tim Fabrikasi 1–2) serta contoh PO, SPK, dan Log Harian.</p>
+            <button type="button" id="btn-seed-sample" class="admin-only px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-semibold flex items-center gap-1.5 transition">
+              <i data-lucide="database-zap" class="w-4 h-4"></i> Isi 8 Stasiun &amp; Data Contoh
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 7: KELOLA PENGGUNA & AKSES -->
+      <section id="tab-users" class="tab-panel hidden space-y-4">
+        <div>
+          <h2 class="text-xl font-bold text-slate-900">Kelola Pengguna &amp; Akses</h2>
+          <p class="text-xs text-slate-500">Atur peran Admin / Viewer, reset password karyawan, dan konfigurasi keamanan Cloud Firestore.</p>
+        </div>
+
+        <div id="users-viewer-notice" class="hidden bg-white rounded-2xl border border-slate-200 p-5 shadow-sm text-xs text-slate-600 space-y-2">
+          <p class="font-bold text-slate-900 text-sm">Informasi Akun Anda</p>
+          <p id="viewer-account-summary"></p>
+          <p>Untuk mengubah peran atau mereset password, silakan hubungi Admin workshop Anda.</p>
+        </div>
+
+        <div id="users-admin-panel" class="space-y-4">
+          <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+            <div class="px-4 py-3 border-b border-slate-200 flex items-center justify-between">
+              <h3 class="text-sm font-bold text-slate-800">Daftar Akun Terdaftar</h3>
+              <span id="users-total-badge" class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-700">0 pengguna</span>
+            </div>
+            <div class="overflow-x-auto scrollbar-thin">
+              <table class="w-full text-xs text-left min-w-[680px]">
+                <thead class="bg-slate-800 text-white uppercase tracking-wider text-[10px]">
+                  <tr>
+                    <th class="px-4 py-3">Nama</th>
+                    <th class="px-4 py-3">Email</th>
+                    <th class="px-4 py-3 text-center">Peran</th>
+                    <th class="px-4 py-3">Terdaftar</th>
+                    <th class="px-4 py-3 text-center">Aksi</th>
+                  </tr>
+                </thead>
+                <tbody id="users-table-body" class="divide-y divide-slate-200"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm space-y-3">
+            <div class="flex items-center justify-between gap-2">
+              <h3 class="text-sm font-bold text-slate-800">Firestore Security Rules (Proyek: kontrol-produksi-workshop)</h3>
+              <button type="button" id="btn-copy-rules" class="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-semibold flex items-center gap-1.5 transition">
+                <i data-lucide="copy" class="w-3.5 h-3.5"></i> Salin Rules
+              </button>
+            </div>
+            <pre id="firestore-rules-pre" class="bg-slate-950 text-emerald-300 text-[11px] leading-relaxed p-4 rounded-xl overflow-x-auto font-mono"><code>rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Aturan untuk proyek: kontrol-produksi-workshop
+    // Koleksi: purchase_orders, spks, daily_logs, stations, user_accounts, workshop_settings
+    match /{collectionName}/{docId} {
+      allow read, write: if request.auth != null;
+    }
+  }
+}</code></pre>
+            <p class="text-[11px] text-slate-500 leading-relaxed">
+              Pastikan di Firebase Console proyek <strong>kontrol-produksi-workshop</strong>: (1) Authentication &rarr; Sign-in method &rarr; aktifkan <strong>Anonymous</strong>, (2) Authentication &rarr; Settings &rarr; Authorized domains &rarr; tambahkan <strong>aseptoni17-maker.github.io</strong>, (3) Firestore Database &rarr; Rules &rarr; tempel dan <strong>Publish</strong> aturan di atas.
+            </p>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- ==================== MODAL-MODAL ==================== -->
+
+  <!-- Modal Lupa Password -->
+  <div id="forgot-modal" class="modal-backdrop hidden">
+    <div class="bg-white rounded-2xl max-w-sm w-full p-5 shadow-2xl space-y-3">
+      <div class="flex items-center justify-between">
+        <h3 class="font-bold text-slate-900 text-base">Lupa Password</h3>
+        <button type="button" data-close="forgot-modal" class="text-slate-400 hover:text-slate-700"><i data-lucide="x" class="w-5 h-5"></i></button>
+      </div>
+      <p class="text-xs text-slate-600 leading-relaxed">Karena aplikasi ini menyimpan akun langsung di Cloud Firestore tanpa layanan email eksternal, reset password dilakukan oleh <strong>Admin</strong> melalui menu <strong>Kelola Pengguna &rarr; Reset Password</strong>.</p>
+      <p class="text-xs text-slate-500 leading-relaxed">Jika Anda adalah Admin Utama yang lupa password, Anda bisa membuka Firebase Console &rarr; Firestore Database &rarr; koleksi <code>user_accounts</code> untuk memperbarui atau menghapus dokumen akun tersebut lalu daftar ulang.</p>
+      <button type="button" data-close="forgot-modal" class="w-full py-2 rounded-xl bg-slate-900 text-white text-xs font-semibold">Mengerti</button>
+    </div>
+  </div>
+
+  <!-- Modal Form PO -->
+  <div id="po-modal" class="modal-backdrop hidden">
+    <div class="bg-white rounded-2xl max-w-xl w-full p-5 shadow-2xl max-h-[92vh] overflow-y-auto">
+      <div class="flex items-center justify-between mb-4">
+        <h3 id="po-modal-title" class="font-bold text-slate-900 text-base">Tambah PO Baru</h3>
+        <button type="button" data-close="po-modal" class="text-slate-400 hover:text-slate-700"><i data-lucide="x" class="w-5 h-5"></i></button>
+      </div>
+      <form id="po-form" class="space-y-3">
+        <input type="hidden" id="po-id" />
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Nomor PO *</label>
+            <input id="po-number" type="text" required placeholder="PO-2026-001" class="w-full px-3 py-2 text-xs border border-slate-300 rounded-xl focus:ring-2 focus:ring-blue-500 focus:outline-none" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Tanggal PO *</label>
+            <input id="po-date" type="date" required class="w-full px-3 py-2 text-xs border border-slate-300 rounded-xl focus:ring-2 focus:ring-blue-500 focus:outline-none" />
+          </div>
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">Nama Customer *</label>
+          <input id="po-customer" type="text" required placeholder="PT Contoh Manufaktur" class="w-full px-3 py-2 text-xs border border-slate-300 rounded-xl focus:ring-2 focus:ring-blue-500 focus:outline-none" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">Nama Item / Pekerjaan *</label>
+          <input id="po-item" type="text" required placeholder="Contoh: Belt Conveyor 90 Derajat + Panel Kontrol" class="w-full px-3 py-2 text-xs border border-slate-300 rounded-xl focus:ring-2 focus:ring-blue-500 focus:outline-none" />
+        </div>
+        <div class="grid grid-cols-2 sm:grid-cols-3 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Quantity *</label>
+            <input id="po-qty" type="number" min="1" step="any" required value="1" class="w-full px-3 py-2 text-xs border border-slate-300 rounded-xl focus:ring-2 focus:ring-blue-500 focus:outline-none" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Satuan</label>
+            <input id="po-unit" type="text" value="Unit" placeholder="Unit / Pcs / Set" class="w-full px-3 py-2 text-xs border border-slate-300 rounded-xl focus:ring-2 focus:ring-blue-500 focus:outline-none" />
+          </div>
+          <div class="col-span-2 sm:col-span-1">
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Due Date *</label>
+            <input id="po-due-date" type="date" required class="w-full px-3 py-2 text-xs border border-slate-300 rounded-xl focus:ring-2 focus:ring-blue-500 focus:outline-none" />
+          </div>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Progress: <span id="po-progress-val" class="text-blue-600">0%</span></label>
+            <input id="po-progress" type="range" min="0" max="100" step="5" value="0" class="w-full accent-blue-600 mt-1.5" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Status PO</label>
+            <select id="po-status" class="w-full px-3 py-2 text-xs border border-slate-300 rounded-xl bg-white focus:ring-2 focus:ring-blue-500 focus:outline-none">
+              <option value="Open">Open</option>
+              <option value="In Progress">In Progress</option>
+              <option value="On Hold">On Hold</option>
+              <option value="Selesai">Selesai</option>
+              <option value="Dibatalkan">Dibatalkan</option>
+            </select>
+          </div>
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">Catatan (Opsional)</label>
+          <textarea id="po-notes" rows="2" placeholder="Spesifikasi, kontak PIC customer, catatan pengiriman..." class="w-full px-3 py-2 text-xs border border-slate-300 rounded-xl focus:ring-2 focus:ring-blue-500 focus:outline-none"></textarea>
+        </div>
+        <div class="flex justify-end gap-2 pt-2">
+          <button type="button" data-close="po-modal" class="px-4 py-2 rounded-xl border border-slate-300 text-xs font-semibold text-slate-700">Batal</button>
+          <button type="submit" class="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold">Simpan PO</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal Detail PO -->
+  <div id="po-detail-modal" class="modal-backdrop hidden">
+    <div class="bg-white rounded-2xl max-w-lg w-full p-5 shadow-2xl max-h-[92vh] overflow-y-auto space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 class="font-bold text-slate-900 text-base">Detail Purchase Order</h3>
+        <button type="button" data-close="po-detail-modal" class="text-slate-400 hover:text-slate-700"><i data-lucide="x" class="w-5 h-5"></i></button>
+      </div>
+      <div id="po-detail-content" class="text-xs space-y-3"></div>
+    </div>
+  </div>
+
+  <!-- Modal Form SPK -->
+  <div id="spk-modal" class="modal-backdrop hidden">
+    <div class="bg-white rounded-2xl max-w-2xl w-full p-5 shadow-2xl max-h-[92vh] overflow-y-auto">
+      <div class="flex items-center justify-between mb-4">
+        <h3 id="spk-modal-title" class="font-bold text-slate-900 text-base">Buat SPK Baru</h3>
+        <button type="button" data-close="spk-modal" class="text-slate-400 hover:text-slate-700"><i data-lucide="x" class="w-5 h-5"></i></button>
+      </div>
+      <form id="spk-form" class="space-y-3">
+        <input type="hidden" id="spk-id" />
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Nomor SPK *</label>
+            <input id="spk-number" type="text" required placeholder="SPK-2026-001" class="w-full px-3 py-2 text-xs border border-slate-300 rounded-xl focus:ring-2 focus:ring-blue-500 focus:outline-none" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Tautan Daftar PO (Opsional)</label>
+            <select id="spk-po-id" class="w-full px-3 py-2 text-xs border border-slate-300 rounded-xl bg-white focus:ring-2 focus:ring-blue-500 focus:outline-none">
+              <option value="">-- Tidak ditautkan ke PO --</option>
+            </select>
+          </div>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Nama Proyek / Item *</label>
+            <input id="spk-title" type="text" required placeholder="Nama barang / mesin / panel" class="w-full px-3 py-2 text-xs border border-slate-300 rounded-xl focus:ring-2 focus:ring-blue-500 focus:outline-none" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Customer *</label>
+            <input id="spk-customer" type="text" required placeholder="Nama customer" class="w-full px-3 py-2 text-xs border border-slate-300 rounded-xl focus:ring-2 focus:ring-blue-500 focus:outline-none" />
+          </div>
+        </div>
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Qty</label>
+            <input id="spk-qty" type="number" min="1" step="any" value="1" class="w-full px-3 py-2 text-xs border border-slate-300 rounded-xl focus:ring-2 focus:ring-blue-500 focus:outline-none" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Prioritas</label>
+            <select id="spk-priority" class="w-full px-3 py-2 text-xs border border-slate-300 rounded-xl bg-white">
+              <option value="Normal">Normal</option>
+              <option value="Tinggi">Tinggi</option>
+              <option value="Urgent">Urgent</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Status SPK</label>
+            <select id="spk-status" class="w-full px-3 py-2 text-xs border border-slate-300 rounded-xl bg-white">
+              <option value="Antrian">Antrian</option>
+              <option value="Proses">Proses</option>
+              <option value="QC">QC</option>
+              <option value="Selesai">Selesai</option>
+              <option value="Hold">Hold</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Target Selesai *</label>
+            <input id="spk-due" type="date" required class="w-full px-3 py-2 text-xs border border-slate-300 rounded-xl" />
+          </div>
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">Catatan Teknis / Gambar Kerja</label>
+          <textarea id="spk-notes" rows="2" placeholder="Material, toleransi, referensi gambar DXF..." class="w-full px-3 py-2 text-xs border border-slate-300 rounded-xl focus:ring-2 focus:ring-blue-500 focus:outline-none"></textarea>
+        </div>
+
+        <!-- Routing Dinamis -->
+        <div class="border border-slate-200 rounded-xl p-3 space-y-2 bg-slate-50">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-bold text-slate-800">Routing Tahapan Pengerjaan</span>
+            <button type="button" id="btn-add-routing-row" class="text-[11px] font-semibold px-2.5 py-1 rounded-lg bg-slate-900 text-white hover:bg-slate-800">+ Tambah Tahap</button>
+          </div>
+          <div id="spk-routing-rows" class="space-y-2"></div>
+        </div>
+
+        <div class="flex justify-end gap-2 pt-2">
+          <button type="button" data-close="spk-modal" class="px-4 py-2 rounded-xl border border-slate-300 text-xs font-semibold text-slate-700">Batal</button>
+          <button type="submit" class="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold">Simpan SPK</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal Form Log Harian -->
+  <div id="log-modal" class="modal-backdrop hidden">
+    <div class="bg-white rounded-2xl max-w-lg w-full p-5 shadow-2xl max-h-[92vh] overflow-y-auto">
+      <div class="flex items-center justify-between mb-4">
+        <h3 id="log-modal-title" class="font-bold text-slate-900 text-base">Catat Log Harian Operator</h3>
+        <button type="button" data-close="log-modal" class="text-slate-400 hover:text-slate-700"><i data-lucide="x" class="w-5 h-5"></i></button>
+      </div>
+      <form id="log-form" class="space-y-3">
+        <input type="hidden" id="log-id" />
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Tanggal *</label>
+            <input id="log-date" type="date" required class="w-full px-3 py-2 text-xs border border-slate-300 rounded-xl" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Nama Operator *</label>
+            <input id="log-operator" type="text" required placeholder="Nama operator" class="w-full px-3 py-2 text-xs border border-slate-300 rounded-xl" />
+          </div>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Stasiun Kerja *</label>
+            <select id="log-station" required class="w-full px-3 py-2 text-xs border border-slate-300 rounded-xl bg-white"></select>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Terkait SPK (Opsional)</label>
+            <select id="log-spk" class="w-full px-3 py-2 text-xs border border-slate-300 rounded-xl bg-white">
+              <option value="">-- Umum / Non-SPK --</option>
+            </select>
+          </div>
+        </div>
+        <div class="grid grid-cols-3 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Jam Mulai *</label>
+            <input id="log-start" type="time" required value="08:00" class="w-full px-3 py-2 text-xs border border-slate-300 rounded-xl" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Jam Selesai *</label>
+            <input id="log-end" type="time" required value="12:00" class="w-full px-3 py-2 text-xs border border-slate-300 rounded-xl" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Durasi</label>
+            <div id="log-duration-preview" class="px-3 py-2 text-xs font-bold text-blue-700 bg-blue-50 border border-blue-200 rounded-xl text-center">4,0 jam</div>
+          </div>
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Qty OK</label>
+            <input id="log-qty-ok" type="number" min="0" value="1" class="w-full px-3 py-2 text-xs border border-slate-300 rounded-xl" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Qty NG / Reject</label>
+            <input id="log-qty-ng" type="number" min="0" value="0" class="w-full px-3 py-2 text-xs border border-slate-300 rounded-xl" />
+          </div>
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">Keterangan Pekerjaan</label>
+          <textarea id="log-notes" rows="2" placeholder="Proses bubut poros, pengelasan rangka, kendala..." class="w-full px-3 py-2 text-xs border border-slate-300 rounded-xl"></textarea>
+        </div>
+        <div class="flex justify-end gap-2 pt-2">
+          <button type="button" data-close="log-modal" class="px-4 py-2 rounded-xl border border-slate-300 text-xs font-semibold text-slate-700">Batal</button>
+          <button type="submit" class="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold">Simpan Log</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal Form Stasiun -->
+  <div id="station-modal" class="modal-backdrop hidden">
+    <div class="bg-white rounded-2xl max-w-sm w-full p-5 shadow-2xl">
+      <div class="flex items-center justify-between mb-4">
+        <h3 id="station-modal-title" class="font-bold text-slate-900 text-base">Tambah Stasiun Kerja</h3>
+        <button type="button" data-close="station-modal" class="text-slate-400 hover:text-slate-700"><i data-lucide="x" class="w-5 h-5"></i></button>
+      </div>
+      <form id="station-form" class="space-y-3">
+        <input type="hidden" id="station-id" />
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">Nama Stasiun *</label>
+          <input id="station-name" type="text" required placeholder="Contoh: Bubut 1" class="w-full px-3 py-2 text-xs border border-slate-300 rounded-xl" />
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Kategori</label>
+            <select id="station-type" class="w-full px-3 py-2 text-xs border border-slate-300 rounded-xl bg-white">
+              <option value="Bubut">Bubut</option>
+              <option value="Milling">Milling</option>
+              <option value="Fabrikasi">Fabrikasi</option>
+              <option value="Panel/Elektrik">Panel/Elektrik</option>
+              <option value="QC/Assembly">QC/Assembly</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Kapasitas (jam/hari)</label>
+            <input id="station-cap" type="number" min="1" max="24" value="8" class="w-full px-3 py-2 text-xs border border-slate-300 rounded-xl" />
+          </div>
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">Status</label>
+          <select id="station-status" class="w-full px-3 py-2 text-xs border border-slate-300 rounded-xl bg-white">
+            <option value="Aktif">Aktif</option>
+            <option value="Maintenance">Maintenance</option>
+            <option value="Nonaktif">Nonaktif</option>
+          </select>
+        </div>
+        <div class="flex justify-end gap-2 pt-2">
+          <button type="button" data-close="station-modal" class="px-4 py-2 rounded-xl border border-slate-300 text-xs font-semibold text-slate-700">Batal</button>
+          <button type="submit" class="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold">Simpan</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal Reset Password (Admin) -->
+  <div id="reset-pass-modal" class="modal-backdrop hidden">
+    <div class="bg-white rounded-2xl max-w-sm w-full p-5 shadow-2xl">
+      <div class="flex items-center justify-between mb-3">
+        <h3 class="font-bold text-slate-900 text-base">Reset Password Pengguna</h3>
+        <button type="button" data-close="reset-pass-modal" class="text-slate-400 hover:text-slate-700"><i data-lucide="x" class="w-5 h-5"></i></button>
+      </div>
+      <form id="reset-pass-form" class="space-y-3">
+        <input type="hidden" id="reset-user-id" />
+        <p class="text-xs text-slate-600">Reset password untuk: <strong id="reset-user-label"></strong></p>
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">Password Baru (min. 6 karakter)</label>
+          <input id="reset-new-pass" type="text" required minlength="6" placeholder="Masukkan password baru" class="w-full px-3 py-2 text-xs border border-slate-300 rounded-xl" />
+        </div>
+        <div class="flex justify-end gap-2 pt-1">
+          <button type="button" data-close="reset-pass-modal" class="px-4 py-2 rounded-xl border border-slate-300 text-xs font-semibold">Batal</button>
+          <button type="submit" class="px-4 py-2 rounded-xl bg-blue-600 text-white text-xs font-semibold">Simpan Password</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal Paket PWA -->
+  <div id="pwa-modal" class="modal-backdrop hidden">
+    <div class="bg-white rounded-2xl max-w-md w-full p-5 shadow-2xl space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 class="font-bold text-slate-900 text-base">Paket File PWA &amp; Pasang Aplikasi</h3>
+        <button type="button" data-close="pwa-modal" class="text-slate-400 hover:text-slate-700"><i data-lucide="x" class="w-5 h-5"></i></button>
+      </div>
+      <div class="text-xs text-slate-600 space-y-2 leading-relaxed">
+        <p><strong>Android (Chrome):</strong> Klik menu <strong>&#8942;</strong> &rarr; <strong>Tambahkan ke layar utama / Instal aplikasi</strong>.</p>
+        <p><strong>iPhone (Safari):</strong> Klik tombol <strong>Bagikan</strong> &rarr; <strong>Tambah ke Layar Utama</strong>.</p>
+        <p><strong>Windows (Edge/Chrome):</strong> Klik ikon <strong>Instal</strong> di ujung kanan kolom alamat browser.</p>
+      </div>
+      <div class="border-t border-slate-200 pt-3 space-y-2">
+        <p class="text-[11px] font-semibold text-slate-700">Unduh ulang 4 file pendamping PWA untuk GitHub Pages:</p>
+        <div class="grid grid-cols-2 gap-2">
+          <button type="button" id="dl-icon-192" class="py-2 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-semibold text-slate-800">icon-192.png</button>
+          <button type="button" id="dl-icon-512" class="py-2 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-semibold text-slate-800">icon-512.png</button>
+          <button type="button" id="dl-manifest" class="py-2 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-semibold text-slate-800">manifest.json</button>
+          <button type="button" id="dl-sw" class="py-2 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-semibold text-slate-800">sw.js (v2)</button>
+        </div>
+      </div>
+      <button type="button" data-close="pwa-modal" class="w-full py-2 rounded-xl bg-slate-900 text-white text-xs font-semibold">Tutup</button>
+    </div>
+  </div>
+
+  <!-- ==================== SKRIP UTAMA (ES MODULE) ==================== -->
+  <script type="module">
+    import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js';
+    import { getAuth, signInAnonymously } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js';
+    import {
+      getFirestore, collection, doc, getDoc, setDoc, addDoc, updateDoc, deleteDoc,
+      onSnapshot, runTransaction, writeBatch
+    } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js';
+
+    // ==================== KONFIGURASI FIREBASE PRIBADI ====================
+    const MANUAL_FIREBASE_CONFIG = {
+      apiKey: "AIzaSyAJZGCTAO7-p7YEKCIMyQyudHy6LvP4s1k",
+      authDomain: "kontrol-produksi-workshop.firebaseapp.com",
+      projectId: "kontrol-produksi-workshop",
+      storageBucket: "kontrol-produksi-workshop.firebasestorage.app",
+      messagingSenderId: "212505164972",
+      appId: "1:212505164972:web:f0cf70db20628f70bdb309"
+    };
+
+    const SESSION_KEY = 'kp_session_email_v2';
+    const DEFAULT_STATIONS = [
+      { id: 'bubut-1', name: 'Bubut 1', type: 'Bubut', capacityHours: 8, status: 'Aktif' },
+      { id: 'bubut-2', name: 'Bubut 2', type: 'Bubut', capacityHours: 8, status: 'Aktif' },
+      { id: 'bubut-3', name: 'Bubut 3', type: 'Bubut', capacityHours: 8, status: 'Aktif' },
+      { id: 'milling-1', name: 'Milling 1', type: 'Milling', capacityHours: 8, status: 'Aktif' },
+      { id: 'milling-2', name: 'Milling 2', type: 'Milling', capacityHours: 8, status: 'Aktif' },
+      { id: 'milling-3', name: 'Milling 3', type: 'Milling', capacityHours: 8, status: 'Aktif' },
+      { id: 'fabrikasi-1', name: 'Tim Fabrikasi 1', type: 'Fabrikasi', capacityHours: 8, status: 'Aktif' },
+      { id: 'fabrikasi-2', name: 'Tim Fabrikasi 2', type: 'Fabrikasi', capacityHours: 8, status: 'Aktif' }
+    ];
+
+    const state = {
+      app: null,
+      auth: null,
+      db: null,
+      authReady: false,
+      currentUser: null,
+      users: [],
+      stations: [],
+      pos: [],
+      spks: [],
+      logs: [],
+      activeTab: 'dashboard',
+      kanbanMode: 'status',
+      unsubs: [],
+      userUnsub: null,
+      charts: { status: null, station: null },
+      deferredPrompt: null
+    };
+
+    // ==================== HELPER UMUM ====================
+    const $ = (id) => document.getElementById(id);
+    const refreshIcons = () => { if (window.lucide) window.lucide.createIcons(); };
+
+    function escapeHtml(value) {
+      return String(value == null ? '' : value)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function todayISO() {
+      const d = new Date();
+      const y = d.getFullYear();
+      const m = String(d.getMonth() + 1).padStart(2, '0');
+      const day = String(d.getDate()).padStart(2, '0');
+      return `${y}-${m}-${day}`;
+    }
+
+    function addDaysISO(days) {
+      const d = new Date();
+      d.setDate(d.getDate() + days);
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    }
+
+    function formatDateID(iso) {
+      if (!iso) return '-';
+      const parts = String(iso).slice(0, 10).split('-');
+      if (parts.length !== 3) return String(iso);
+      const months = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+      const mIdx = Number(parts[1]) - 1;
+      return `${parts[2]} ${months[mIdx] || parts[1]} ${parts[0]}`;
+    }
+
+    function formatDateTimeID(value) {
+      if (!value) return '-';
+      const d = new Date(value);
+      if (Number.isNaN(d.getTime())) return String(value);
+      return d.toLocaleString('id-ID', {
+        day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit'
+      });
+    }
+
+    function emailDocKey(email) {
+      return String(email || '').trim().toLowerCase().replace(/[^a-z0-9._-]/g, '_');
+    }
+
+    function daysUntil(iso) {
+      if (!iso) return null;
+      const target = new Date(`${String(iso).slice(0, 10)}T00:00:00`);
+      const now = new Date(`${todayISO()}T00:00:00`);
+      return Math.round((target - now) / 86400000);
+    }
+
+    function calcDurationMinutes(start, end) {
+      if (!start || !end) return 0;
+      const [sh, sm] = start.split(':').map(Number);
+      const [eh, em] = end.split(':').map(Number);
+      if ([sh, sm, eh, em].some(Number.isNaN)) return 0;
+      let diff = (eh * 60 + em) - (sh * 60 + sm);
+      if (diff < 0) diff += 1440;
+      return diff;
+    }
+
+    function formatHours(mins) {
+      const h = (mins || 0) / 60;
+      return h.toFixed(1).replace('.', ',') + ' jam';
+    }
+
+    function isAdmin() {
+      return state.currentUser && state.currentUser.role === 'admin';
+    }
+
+    function requireAdmin() {
+      if (!isAdmin()) {
+        showToast('Akses ditolak: hanya Admin yang bisa mengubah data.', 'error');
+        return false;
+      }
+      return true;
+    }
+
+    function showToast(msg, type = 'info') {
+      const colors = {
+        success: 'bg-emerald-600 text-white',
+        error: 'bg-red-600 text-white',
+        warn: 'bg-amber-500 text-white',
+        info: 'bg-slate-900 text-white'
+      };
+      const el = document.createElement('div');
+      el.className = `toast-enter px-4 py-3 rounded-xl shadow-lg text-xs font-semibold flex items-center justify-between gap-3 ${colors[type] || colors.info}`;
+      el.innerHTML = `<span>${escapeHtml(msg)}</span><button type="button" class="opacity-80 hover:opacity-100">&times;</button>`;
+      el.querySelector('button').onclick = () => el.remove();
+      $('toast-container').appendChild(el);
+      setTimeout(() => { el.remove(); }, 3800);
+    }
+
+    function showAuthAlert(msg, type = 'error') {
+      const box = $('auth-alert');
+      if (!msg) { box.classList.add('hidden'); return; }
+      const styles = {
+        error: 'bg-red-50 border-red-200 text-red-700',
+        success: 'bg-emerald-50 border-emerald-200 text-emerald-700',
+        info: 'bg-blue-50 border-blue-200 text-blue-700'
+      };
+      box.className = `mb-4 p-3 rounded-xl text-xs font-medium leading-relaxed border ${styles[type] || styles.error}`;
+      box.textContent = msg;
+      box.classList.remove('hidden');
+    }
+
+    function setSyncState(mode, label) {
+      const map = {
+        live: { cls: 'bg-emerald-500/20 text-emerald-300', dot: 'bg-emerald-400', authCls: 'bg-slate-800 text-emerald-300 border-emerald-700/50' },
+        connecting: { cls: 'bg-amber-500/20 text-amber-300', dot: 'bg-amber-400 animate-pulse', authCls: 'bg-slate-800 text-amber-300 border-slate-700' },
+        error: { cls: 'bg-red-500/20 text-red-300', dot: 'bg-red-400', authCls: 'bg-red-950/80 text-red-200 border-red-700/60' }
+      };
+      const cfg = map[mode] || map.connecting;
+      const syncBadge = $('sync-badge');
+      if (syncBadge) {
+        syncBadge.className = `inline-flex items-center gap-1 text-[10px] font-semibold px-1.5 py-0.5 rounded-full ${cfg.cls}`;
+        syncBadge.innerHTML = `<span class="w-1.5 h-1.5 rounded-full ${cfg.dot}"></span> ${escapeHtml(label)}`;
+      }
+      const authBadge = $('auth-sync-badge');
+      if (authBadge) {
+        authBadge.className = `inline-flex items-center gap-1.5 text-[11px] font-medium px-2.5 py-1 rounded-full border ${cfg.authCls}`;
+        authBadge.innerHTML = `<span class="w-2 h-2 rounded-full ${cfg.dot}"></span> ${escapeHtml(label)}`;
+      }
+    }
+
+    function openModal(id) { $(id)?.classList.remove('hidden'); refreshIcons(); }
+    function closeModal(id) { $(id)?.classList.add('hidden'); }
+
+    // ==================== HASH PASSWORD (SHA-256 + SALT) ====================
+    function randomSaltHex() {
+      const arr = new Uint8Array(16);
+      if (window.crypto && window.crypto.getRandomValues) {
+        window.crypto.getRandomValues(arr);
+      } else {
+        for (let i = 0; i < arr.length; i++) arr[i] = Math.floor(Math.random() * 256);
+      }
+      return Array.from(arr).map(b => b.toString(16).padStart(2, '0')).join('');
+    }
+
+    async function sha256Hex(text) {
+      if (window.crypto && window.crypto.subtle) {
+        const data = new TextEncoder().encode(text);
+        const buf = await window.crypto.subtle.digest('SHA-256', data);
+        return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, '0')).join('');
+      }
+      // Fallback sederhana jika dibuka tanpa HTTPS / crypto.subtle
+      let h1 = 0xdeadbeef ^ text.length;
+      let h2 = 0x41c6ce57 ^ text.length;
+      for (let i = 0; i < text.length; i++) {
+        const ch = text.charCodeAt(i);
+        h1 = Math.imul(h1 ^ ch, 2654435761);
+        h2 = Math.imul(h2 ^ ch, 1597334677);
+      }
+      h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+      h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+      return (h2 >>> 0).toString(16).padStart(8, '0') + (h1 >>> 0).toString(16).padStart(8, '0');
+    }
+
+    async function hashPassword(password, salt) {
+      return sha256Hex(`${salt}:${password}`);
+    }
+
+    async function verifyUserPassword(userDoc, password) {
+      const salt = userDoc.salt || '';
+      const stored = userDoc.passwordHash || '';
+      if (!stored) return false;
+      const candidates = [
+        await sha256Hex(`${salt}:${password}`),
+        await sha256Hex(`${salt}${password}`),
+        await sha256Hex(`${password}${salt}`)
+      ];
+      return candidates.includes(stored);
+    }
+
+    // ==================== EKSPOR CSV RAMAH EXCEL INDONESIA ====================
+    function csvCell(val) {
+      const str = String(val == null ? '' : val).replace(/"/g, '""');
+      return `"${str}"`;
+    }
+
+    function downloadTextFile(filename, content, mime) {
+      const blob = new Blob([content], { type: mime });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+
+    // ==================== INISIALISASI FIREBASE ====================
+    async function initFirebase() {
+      $('auth-project-label').textContent = `Project: ${MANUAL_FIREBASE_CONFIG.projectId}`;
+      $('header-project-badge').textContent = MANUAL_FIREBASE_CONFIG.projectId;
+      setSyncState('connecting', 'Menghubungkan...');
+      try {
+        state.app = initializeApp(MANUAL_FIREBASE_CONFIG);
+        state.auth = getAuth(state.app);
+        state.db = getFirestore(state.app);
+
+        if (!state.auth.currentUser) {
+          await signInAnonymously(state.auth);
+        }
+        state.authReady = true;
+        $('auth-checking').classList.add('hidden');
+        setSyncState('live', 'Live Sync');
+        startUserWatcher();
+      } catch (err) {
+        console.error('Firebase init error:', err);
+        $('auth-checking').classList.add('hidden');
+        setSyncState('error', 'Koneksi gagal');
+        let msg = `Tidak dapat terhubung ke Cloud Firestore (${err.code || 'unknown'}).`;
+        if (err.code === 'auth/operation-not-allowed') {
+          msg = 'Aktifkan login Anonymous di Firebase Console -> Authentication -> Sign-in method -> Anonymous -> Enable.';
+        } else if (err.code === 'auth/unauthorized-domain') {
+          msg = 'Domain belum diizinkan. Tambahkan aseptoni17-maker.github.io di Firebase Console -> Authentication -> Settings -> Authorized domains.';
+        } else if (err.code === 'permission-denied') {
+          msg = 'Akses Firestore ditolak (permission-denied). Pastikan Rules mengizinkan read/write untuk request.auth != null.';
+        } else if (err.code === 'auth/network-request-failed') {
+          msg = 'Koneksi internet terputus. Periksa jaringan Anda lalu muat ulang halaman.';
+        }
+        showAuthAlert(msg, 'error');
+      }
+      refreshIcons();
+    }
+
+    function startUserWatcher() {
+      if (state.userUnsub) state.userUnsub();
+      state.userUnsub = onSnapshot(collection(state.db, 'user_accounts'), (snap) => {
+        state.users = snap.docs.map(d => ({ id: d.id, ...d.data() }))
+          .sort((a, b) => String(a.createdAt || '').localeCompare(String(b.createdAt || '')));
+
+        const hasAdmin = state.users.some(u => u.role === 'admin');
+        const hint = $('reg-role-hint');
+        if (hint) {
+          hint.innerHTML = hasAdmin
+            ? 'Pendaftar baru otomatis mendapat akses <strong>Viewer (Hanya Lihat)</strong> hingga Admin mengubah perannya.'
+            : 'Belum ada Admin terdaftar. Akun pertama yang dibuat akan otomatis menjadi <strong>Admin Utama</strong>.';
+        }
+
+        // Pulihkan atau perbarui sesi pengguna yang sedang login secara real-time
+        const savedEmail = (localStorage.getItem(SESSION_KEY) || '').toLowerCase();
+        if (state.currentUser) {
+          const updated = state.users.find(u => u.id === state.currentUser.id || (u.email || '').toLowerCase() === (state.currentUser.email || '').toLowerCase());
+          if (!updated) {
+            handleLogout(false);
+            showAuthAlert('Akun Anda telah dihapus oleh Admin.', 'error');
+            return;
+          }
+          const roleChanged = updated.role !== state.currentUser.role;
+          state.currentUser = updated;
+          applyRoleUI();
+          renderUsers();
+          if (roleChanged) showToast(`Peran akun Anda diperbarui menjadi ${updated.role === 'admin' ? 'Admin' : 'Viewer'}.`, 'info');
+        } else if (savedEmail) {
+          const match = state.users.find(u => (u.email || '').toLowerCase() === savedEmail);
+          if (match) enterApp(match);
+        }
+      }, (err) => {
+        console.error('User watcher error:', err);
+        if (err.code === 'permission-denied') {
+          setSyncState('error', 'Rules ditolak');
+          showAuthAlert('Akses Firestore ditolak (permission-denied). Periksa Firestore Database -> Rules di proyek kontrol-produksi-workshop.', 'error');
+        }
+      });
+    }
+
+    // ==================== LOGIN / REGISTER / LOGOUT ====================
+    function switchAuthTab(mode) {
+      showAuthAlert('');
+      const isLogin = mode === 'login';
+      $('login-form').classList.toggle('hidden', !isLogin);
+      $('register-form').classList.toggle('hidden', isLogin);
+      $('tab-login-btn').className = isLogin
+        ? 'py-2 text-sm font-semibold rounded-lg bg-white text-slate-900 shadow-sm transition'
+        : 'py-2 text-sm font-semibold rounded-lg text-slate-500 hover:text-slate-800 transition';
+      $('tab-register-btn').className = !isLogin
+        ? 'py-2 text-sm font-semibold rounded-lg bg-white text-slate-900 shadow-sm transition'
+        : 'py-2 text-sm font-semibold rounded-lg text-slate-500 hover:text-slate-800 transition';
+    }
+
+    async function handleLoginSubmit(e) {
+      e.preventDefault();
+      if (!state.authReady) { showAuthAlert('Koneksi database belum siap. Silakan tunggu atau refresh halaman.'); return; }
+      const email = $('login-email').value.trim().toLowerCase();
+      const pass = $('login-password').value;
+      const btn = $('btn-login-submit');
+      btn.disabled = true;
+      showAuthAlert('');
+      try {
+        let user = state.users.find(u => (u.email || '').toLowerCase() === email);
+        if (!user) {
+          const direct = await getDoc(doc(state.db, 'user_accounts', emailDocKey(email)));
+          if (direct.exists()) user = { id: direct.id, ...direct.data() };
+        }
+        if (!user) {
+          showAuthAlert('Email belum terdaftar. Silakan daftar akun baru terlebih dahulu.');
+          return;
+        }
+        const ok = await verifyUserPassword(user, pass);
+        if (!ok) {
+          showAuthAlert('Password salah. Silakan periksa kembali.');
+          return;
+        }
+        localStorage.setItem(SESSION_KEY, email);
+        enterApp(user);
+        showToast(`Selamat datang, ${user.name}!`, 'success');
+      } catch (err) {
+        console.error(err);
+        showAuthAlert(`Gagal masuk: ${err.message || err.code}`);
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    async function handleRegisterSubmit(e) {
+      e.preventDefault();
+      if (!state.authReady) { showAuthAlert('Koneksi database belum siap. Silakan tunggu atau refresh halaman.'); return; }
+      const name = $('reg-name').value.trim();
+      const email = $('reg-email').value.trim().toLowerCase();
+      const pass = $('reg-password').value;
+      const confirm = $('reg-confirm').value;
+      if (pass !== confirm) { showAuthAlert('Konfirmasi password tidak cocok.'); return; }
+      if (pass.length < 6) { showAuthAlert('Password minimal 6 karakter.'); return; }
+
+      const btn = $('btn-reg-submit');
+      btn.disabled = true;
+      showAuthAlert('');
+      try {
+        if (state.users.some(u => (u.email || '').toLowerCase() === email)) {
+          showAuthAlert('Email sudah terdaftar. Silakan pindah ke tab Masuk.');
+          return;
+        }
+        const salt = randomSaltHex();
+        const passwordHash = await hashPassword(pass, salt);
+        const key = emailDocKey(email);
+        const userRef = doc(state.db, 'user_accounts', key);
+        const accessRef = doc(state.db, 'workshop_settings', 'access');
+        let assignedRole = 'viewer';
+
+        await runTransaction(state.db, async (tx) => {
+          const existing = await tx.get(userRef);
+          if (existing.exists()) throw new Error('Email sudah terdaftar.');
+          const accessSnap = await tx.get(accessRef);
+          const alreadyHasAdmin = (accessSnap.exists() && accessSnap.data().adminExists === true) || state.users.some(u => u.role === 'admin');
+          assignedRole = alreadyHasAdmin ? 'viewer' : 'admin';
+          tx.set(userRef, {
+            name, email, role: assignedRole, salt, passwordHash, hashFormat: 'v2',
+            createdAt: new Date().toISOString()
+          });
+          if (assignedRole === 'admin') {
+            tx.set(accessRef, {
+              adminExists: true, firstAdminEmail: email, updatedAt: new Date().toISOString()
+            }, { merge: true });
+          }
+        });
+
+        const newUser = { id: key, name, email, role: assignedRole, salt, passwordHash, createdAt: new Date().toISOString() };
+        localStorage.setItem(SESSION_KEY, email);
+        enterApp(newUser);
+        if (assignedRole === 'admin' && state.stations.length === 0) {
+          await seedDefaultData(true);
+        }
+        showToast(
+          assignedRole === 'admin'
+            ? 'Akun berhasil dibuat sebagai Admin Utama!'
+            : 'Akun berhasil dibuat dengan akses Viewer (Hanya Lihat).',
+          'success'
+        );
+      } catch (err) {
+        console.error(err);
+        showAuthAlert(err.message || `Gagal mendaftar: ${err.code || 'unknown'}`);
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    function enterApp(user) {
+      state.currentUser = user;
+      $('auth-screen').classList.add('hidden');
+      $('app-shell').classList.remove('hidden');
+      $('header-user-name').textContent = user.name || 'Pengguna';
+      $('header-user-email').textContent = user.email || '';
+      $('dashboard-date-label').textContent = new Date().toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+      applyRoleUI();
+      startDataWatchers();
+      refreshIcons();
+    }
+
+    function handleLogout(clearToast = true) {
+      localStorage.removeItem(SESSION_KEY);
+      state.currentUser = null;
+      stopDataWatchers();
+      $('app-shell').classList.add('hidden');
+      $('auth-screen').classList.remove('hidden');
+      $('login-password').value = '';
+      showAuthAlert('');
+      if (clearToast) showToast('Anda telah keluar dari aplikasi.', 'info');
+      refreshIcons();
+    }
+
+    function applyRoleUI() {
+      const admin = isAdmin();
+      $('viewer-banner').classList.toggle('hidden', admin);
+      const badge = $('header-role-badge');
+      badge.textContent = admin ? 'Admin' : 'Viewer (Hanya Lihat)';
+      badge.className = admin
+        ? 'text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-blue-500/20 text-blue-300'
+        : 'text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-amber-500/20 text-amber-300';
+
+      document.querySelectorAll('.admin-only').forEach(el => {
+        el.classList.toggle('hidden', !admin);
+      });
+      $('users-viewer-notice').classList.toggle('hidden', admin);
+      $('users-admin-panel').classList.toggle('hidden', !admin);
+      if (!admin && state.currentUser) {
+        $('viewer-account-summary').textContent = `${state.currentUser.name} (${state.currentUser.email}) — Peran: Viewer (Hanya Lihat)`;
+      }
+      renderAll();
+    }
+
+    // ==================== WATCHER REAL-TIME FIRESTORE ====================
+    function stopDataWatchers() {
+      state.unsubs.forEach(fn => { try { fn(); } catch (_) {} });
+      state.unsubs = [];
+    }
+
+    function startDataWatchers() {
+      stopDataWatchers();
+      const onErr = (err) => {
+        console.error('Snapshot error:', err);
+        setSyncState('error', 'Sync terganggu');
+        if (err.code === 'permission-denied') showToast('Akses Firestore ditolak (periksa Rules).', 'error');
+      };
+
+      state.unsubs.push(onSnapshot(collection(state.db, 'stations'), (snap) => {
+        state.stations = snap.docs.map(d => ({ id: d.id, ...d.data() }))
+          .sort((a, b) => String(a.name || '').localeCompare(String(b.name || '')));
+        setSyncState('live', 'Live Sync');
+        populateStationSelects();
+        renderAll();
+      }, onErr));
+
+      state.unsubs.push(onSnapshot(collection(state.db, 'purchase_orders'), (snap) => {
+        state.pos = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+        $('nav-po-count').textContent = state.pos.length;
+        populatePoSelect();
+        renderAll();
+      }, onErr));
+
+      state.unsubs.push(onSnapshot(collection(state.db, 'spks'), (snap) => {
+        state.spks = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+        $('nav-spk-count').textContent = state.spks.length;
+        populateSpkSelect();
+        renderAll();
+      }, onErr));
+
+      state.unsubs.push(onSnapshot(collection(state.db, 'daily_logs'), (snap) => {
+        state.logs = snap.docs.map(d => ({ id: d.id, ...d.data() }))
+          .sort((a, b) => `${b.date || ''} ${b.startTime || ''}`.localeCompare(`${a.date || ''} ${a.startTime || ''}`));
+        renderAll();
+      }, onErr));
+    }
+
+    // ==================== SEED DATA CONTOH ====================
+    async function seedDefaultData(silent = false) {
+      if (!isAdmin()) return;
+      try {
+        const batch = writeBatch(state.db);
+        if (state.stations.length === 0) {
+          DEFAULT_STATIONS.forEach(s => {
+            batch.set(doc(state.db, 'stations', s.id), { ...s, updatedAt: new Date().toISOString() });
+          });
+        }
+        if (state.pos.length === 0) {
+          const po1 = doc(state.db, 'purchase_orders', 'po-sample-1');
+          const po2 = doc(state.db, 'purchase_orders', 'po-sample-2');
+          batch.set(po1, {
+            poNumber: 'PO-2026-001', poDate: addDaysISO(-5), customer: 'PT Karya Logam Nusantara',
+            itemName: 'Conveyor Belt 90 Derajat + Panel Kontrol', qty: 1, unit: 'Unit',
+            dueDate: addDaysISO(10), progress: 45, status: 'In Progress',
+            notes: 'Roller lurus diameter 89 mm, kontrol full-contactor', updatedAt: new Date().toISOString()
+          });
+          batch.set(po2, {
+            poNumber: 'PO-2026-002', poDate: addDaysISO(-2), customer: 'PT Jaya Sentosa Mandiri',
+            itemName: 'Poros & Housing Bearing Bubut Presisi', qty: 12, unit: 'Set',
+            dueDate: addDaysISO(4), progress: 20, status: 'Open',
+            notes: 'Material S45C, toleransi H7', updatedAt: new Date().toISOString()
+          });
+          if (state.spks.length === 0) {
+            batch.set(doc(state.db, 'spks', 'spk-sample-1'), {
+              spkNumber: 'SPK-2026-001', poId: 'po-sample-1', poNumber: 'PO-2026-001',
+              title: 'Rangka & Roller Conveyor 90 Derajat', customer: 'PT Karya Logam Nusantara',
+              qty: 1, priority: 'Tinggi', status: 'Proses', dueDate: addDaysISO(9),
+              notes: 'Sesuai gambar kerja DXF revisi terakhir',
+              routing: [
+                { station: 'Bubut 1', task: 'Bubut as & dudukan bearing roller', estHours: 6, pic: 'Tim Bubut', status: 'Selesai' },
+                { station: 'Milling 1', task: 'Frais slot mounting bracket', estHours: 4, pic: 'Tim Milling', status: 'Proses' },
+                { station: 'Tim Fabrikasi 1', task: 'Las rangka & fitting belt', estHours: 10, pic: 'Fabrikasi 1', status: 'Belum' }
+              ],
+              updatedAt: new Date().toISOString()
+            });
+          }
+        }
+        await batch.commit();
+        if (!silent) showToast('8 stasiun kerja dan data contoh berhasil ditambahkan.', 'success');
+      } catch (err) {
+        console.error(err);
+        if (!silent) showToast(`Gagal mengisi data contoh: ${err.message}`, 'error');
+      }
+    }
+
+    // ==================== POPULATE SELECTS ====================
+    function populateStationSelects() {
+      const names = state.stations.length ? state.stations.map(s => s.name) : DEFAULT_STATIONS.map(s => s.name);
+      const logFilter = $('log-filter-station');
+      const curFilter = logFilter.value;
+      logFilter.innerHTML = '<option value="">Semua Stasiun</option>' + names.map(n => `<option value="${escapeHtml(n)}">${escapeHtml(n)}</option>`).join('');
+      logFilter.value = curFilter;
+
+      const logSel = $('log-station');
+      const curSel = logSel.value;
+      logSel.innerHTML = names.map(n => `<option value="${escapeHtml(n)}">${escapeHtml(n)}</option>`).join('');
+      if (names.includes(curSel)) logSel.value = curSel;
+    }
+
+    function populatePoSelect() {
+      const sel = $('spk-po-id');
+      const cur = sel.value;
+      sel.innerHTML = '<option value="">-- Tidak ditautkan ke PO --</option>' +
+        state.pos.map(p => `<option value="${escapeHtml(p.id)}">${escapeHtml(p.poNumber)} — ${escapeHtml(p.customer)}</option>`).join('');
+      sel.value = cur;
+    }
+
+    function populateSpkSelect() {
+      const sel = $('log-spk');
+      const cur = sel.value;
+      sel.innerHTML = '<option value="">-- Umum / Non-SPK --</option>' +
+        state.spks.map(s => `<option value="${escapeHtml(s.id)}">${escapeHtml(s.spkNumber)} — ${escapeHtml(s.title)}</option>`).join('');
+      sel.value = cur;
+    }
+
+    // ==================== BADGE HELPERS ====================
+    function poStatusBadge(status) {
+      const map = {
+        'Open': 'bg-slate-100 text-slate-700 border-slate-300',
+        'In Progress': 'bg-blue-50 text-blue-700 border-blue-200',
+        'On Hold': 'bg-amber-50 text-amber-700 border-amber-200',
+        'Selesai': 'bg-emerald-50 text-emerald-700 border-emerald-200',
+        'Dibatalkan': 'bg-red-50 text-red-700 border-red-200'
+      };
+      return `<span class="inline-flex px-2 py-0.5 rounded-full text-[10px] font-bold border ${map[status] || map.Open}">${escapeHtml(status || 'Open')}</span>`;
+    }
+
+    function spkStatusBadge(status) {
+      const map = {
+        'Antrian': 'bg-slate-100 text-slate-700',
+        'Proses': 'bg-blue-100 text-blue-700',
+        'QC': 'bg-purple-100 text-purple-700',
+        'Selesai': 'bg-emerald-100 text-emerald-700',
+        'Hold': 'bg-amber-100 text-amber-700'
+      };
+      return `<span class="inline-flex px-2 py-0.5 rounded-full text-[10px] font-bold ${map[status] || map.Antrian}">${escapeHtml(status || 'Antrian')}</span>`;
+    }
+
+    function progressColor(pct) {
+      if (pct >= 100) return 'bg-emerald-500';
+      if (pct >= 60) return 'bg-blue-500';
+      if (pct >= 25) return 'bg-amber-500';
+      return 'bg-slate-400';
+    }
+
+    function dueBadge(iso, status) {
+      if (status === 'Selesai' || status === 'Dibatalkan') return '';
+      const d = daysUntil(iso);
+      if (d === null) return '';
+      if (d < 0) return `<span class="inline-block mt-0.5 text-[10px] font-bold text-red-600 bg-red-50 px-1.5 rounded">Lewat ${Math.abs(d)}h</span>`;
+      if (d <= 3) return `<span class="inline-block mt-0.5 text-[10px] font-bold text-amber-700 bg-amber-50 px-1.5 rounded">${d === 0 ? 'Hari ini' : d + 'h lagi'}</span>`;
+      return `<span class="inline-block mt-0.5 text-[10px] font-medium text-slate-500">${d}h lagi</span>`;
+    }
+
+    function calcSpkProgress(spk) {
+      if (spk.status === 'Selesai') return 100;
+      const r = Array.isArray(spk.routing) ? spk.routing : [];
+      if (!r.length) return spk.status === 'QC' ? 85 : spk.status === 'Proses' ? 40 : 0;
+      let score = 0;
+      r.forEach(step => {
+        if (step.status === 'Selesai') score += 1;
+        else if (step.status === 'Proses') score += 0.5;
+      });
+      return Math.round((score / r.length) * 100);
+    }
+
+    function getActiveStationOfSpk(spk) {
+      const r = Array.isArray(spk.routing) ? spk.routing : [];
+      const active = r.find(x => x.status === 'Proses') || r.find(x => x.status !== 'Selesai') || r[0];
+      return active ? active.station : 'Belum Ditentukan';
+    }
+
+    // ==================== RENDER ALL ====================
+    function renderAll() {
+      if (!state.currentUser) return;
+      renderDashboard();
+      renderPO();
+      renderSPK();
+      renderKanban();
+      renderLogs();
+      renderMasterStations();
+      renderUsers();
+      refreshIcons();
+    }
+
+    // ==================== 1. RENDER DASHBOARD ====================
+    function renderDashboard() {
+      const activePos = state.pos.filter(p => !['Selesai', 'Dibatalkan'].includes(p.status));
+      const urgentPos = activePos.filter(p => { const d = daysUntil(p.dueDate); return d !== null && d <= 3; });
+      const activeSpks = state.spks.filter(s => s.status !== 'Selesai');
+      const doneSpks = state.spks.filter(s => s.status === 'Selesai');
+      const todayLogsMins = state.logs.filter(l => l.date === todayISO()).reduce((acc, l) => acc + Number(l.durationMinutes || 0), 0);
+
+      const kpis = [
+        { label: 'PO Aktif', value: activePos.length, sub: `Total ${state.pos.length} PO`, color: 'border-l-blue-600' },
+        { label: 'PO Mendesak / Lewat', value: urgentPos.length, sub: 'Due date <= 3 hari', color: 'border-l-red-500' },
+        { label: 'SPK Berjalan', value: activeSpks.length, sub: 'Antrian / Proses / QC', color: 'border-l-amber-500' },
+        { label: 'SPK Selesai', value: doneSpks.length, sub: 'Tercatat selesai', color: 'border-l-emerald-500' },
+        { label: 'Jam Kerja Hari Ini', value: formatHours(todayLogsMins), sub: todayISO(), color: 'border-l-slate-700' }
+      ];
+      $('dashboard-kpis').innerHTML = kpis.map(k => `
+        <div class="bg-white rounded-2xl border border-slate-200 border-l-4 ${k.color} p-4 shadow-sm">
+          <div class="text-[11px] font-semibold text-slate-500">${k.label}</div>
+          <div class="text-2xl font-bold text-slate-900 mt-1">${escapeHtml(k.value)}</div>
+          <div class="text-[10px] text-slate-400 mt-0.5">${escapeHtml(k.sub)}</div>
+        </div>
+      `).join('');
+
+      // Beban stasiun
+      const stationList = state.stations.length ? state.stations : DEFAULT_STATIONS;
+      const loadMap = {};
+      stationList.forEach(s => { loadMap[s.name] = 0; });
+      state.spks.filter(s => s.status !== 'Selesai').forEach(spk => {
+        (spk.routing || []).forEach(r => {
+          if (r.status !== 'Selesai' && r.station) {
+            loadMap[r.station] = (loadMap[r.station] || 0) + 1;
+          }
+        });
+      });
+
+      $('station-summary-text').textContent = `${stationList.filter(s => s.status !== 'Nonaktif').length} stasiun aktif`;
+      $('dashboard-stations').innerHTML = stationList.map(st => {
+        const count = loadMap[st.name] || 0;
+        const busy = count > 0;
+        const badgeCls = st.status === 'Maintenance'
+          ? 'bg-red-100 text-red-700'
+          : busy ? 'bg-blue-100 text-blue-700' : 'bg-emerald-100 text-emerald-700';
+        const badgeTxt = st.status === 'Maintenance' ? 'Maintenance' : busy ? `Sibuk (${count})` : 'Siaga';
+        return `
+          <div class="rounded-xl border border-slate-200 p-3 bg-slate-50/70">
+            <div class="flex items-center justify-between gap-2">
+              <div class="font-bold text-xs text-slate-900">${escapeHtml(st.name)}</div>
+              <span class="text-[10px] font-bold px-2 py-0.5 rounded-full ${badgeCls}">${badgeTxt}</span>
+            </div>
+            <div class="text-[11px] text-slate-500 mt-1">${escapeHtml(st.type)} &bull; ${escapeHtml(st.capacityHours || 8)} jam/hari</div>
+          </div>
+        `;
+      }).join('');
+
+      // Charts
+      if (window.Chart) {
+        const statusOrder = ['Antrian', 'Proses', 'QC', 'Selesai', 'Hold'];
+        const statusData = statusOrder.map(st => state.spks.filter(x => x.status === st).length);
+        const ctx1 = $('chart-spk-status');
+        if (state.charts.status) state.charts.status.destroy();
+        state.charts.status = new Chart(ctx1, {
+          type: 'doughnut',
+          data: {
+            labels: statusOrder,
+            datasets: [{
+              data: statusData.some(v => v > 0) ? statusData : [1, 0, 0, 0, 0],
+              backgroundColor: ['#94a3b8', '#2563eb', '#8b5cf6', '#10b981', '#f59e0b'],
+              borderWidth: 2, borderColor: '#ffffff'
+            }]
+          },
+          options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'bottom', labels: { font: { size: 11 } } } } }
+        });
+
+        const ctx2 = $('chart-station-load');
+        if (state.charts.station) state.charts.station.destroy();
+        state.charts.station = new Chart(ctx2, {
+          type: 'bar',
+          data: {
+            labels: stationList.map(s => s.name),
+            datasets: [{
+              label: 'Tahap SPK Aktif',
+              data: stationList.map(s => loadMap[s.name] || 0),
+              backgroundColor: '#2563eb', borderRadius: 6
+            }]
+          },
+          options: {
+            responsive: true, maintainAspectRatio: false,
+            plugins: { legend: { display: false } },
+            scales: { y: { beginAtZero: true, ticks: { stepSize: 1, precision: 0 } }, x: { ticks: { font: { size: 10 } } } }
+          }
+        });
+      }
+
+      // 5 PO Prioritas
+      const topPos = [...activePos].sort((a, b) => String(a.dueDate || '9999').localeCompare(String(b.dueDate || '9999'))).slice(0, 5);
+      $('dashboard-po-list').innerHTML = topPos.length ? `
+        <table class="w-full text-xs text-left min-w-[440px]">
+          <thead class="text-[10px] uppercase text-slate-500 border-b border-slate-200">
+            <tr><th class="py-2 pr-2">No. PO</th><th class="py-2 pr-2">Customer</th><th class="py-2 pr-2">Due Date</th><th class="py-2 text-right">Progress</th></tr>
+          </thead>
+          <tbody class="divide-y divide-slate-100">
+            ${topPos.map(p => `
+              <tr>
+                <td class="py-2 pr-2 font-bold text-slate-900">${escapeHtml(p.poNumber)}</td>
+                <td class="py-2 pr-2 text-slate-600 truncate max-w-[160px]">${escapeHtml(p.customer)}</td>
+                <td class="py-2 pr-2 whitespace-nowrap">${escapeHtml(formatDateID(p.dueDate))} ${dueBadge(p.dueDate, p.status)}</td>
+                <td class="py-2 text-right font-bold text-blue-600">${Number(p.progress || 0)}%</td>
+              </tr>
+            `).join('')}
+          </tbody>
+        </table>
+      ` : '<p class="text-xs text-slate-400 py-6 text-center">Belum ada PO aktif.</p>';
+
+      // 5 SPK Aktif
+      const topSpks = [...activeSpks].slice(0, 5);
+      $('dashboard-spk-list').innerHTML = topSpks.length ? `
+        <table class="w-full text-xs text-left min-w-[440px]">
+          <thead class="text-[10px] uppercase text-slate-500 border-b border-slate-200">
+            <tr><th class="py-2 pr-2">No. SPK</th><th class="py-2 pr-2">Proyek</th><th class="py-2 pr-2">Status</th><th class="py-2 text-right">Progres</th></tr>
+          </thead>
+          <tbody class="divide-y divide-slate-100">
+            ${topSpks.map(s => `
+              <tr>
+                <td class="py-2 pr-2 font-bold text-slate-900">${escapeHtml(s.spkNumber)}</td>
+                <td class="py-2 pr-2 text-slate-600 truncate max-w-[170px]">${escapeHtml(s.title)}</td>
+                <td class="py-2 pr-2">${spkStatusBadge(s.status)}</td>
+                <td class="py-2 text-right font-bold text-slate-800">${calcSpkProgress(s)}%</td>
+              </tr>
+            `).join('')}
+          </tbody>
+        </table>
+      ` : '<p class="text-xs text-slate-400 py-6 text-center">Belum ada SPK aktif.</p>';
+    }
+
+    // ==================== 2. RENDER DAFTAR PO ====================
+    function getFilteredPOs() {
+      const q = $('po-search').value.trim().toLowerCase();
+      const status = $('po-filter-status').value;
+      const sort = $('po-sort').value;
+      let list = state.pos.filter(p => {
+        if (status && p.status !== status) return false;
+        if (q) {
+          const hay = `${p.poNumber || ''} ${p.customer || ''} ${p.itemName || ''} ${p.notes || ''}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+      list.sort((a, b) => {
+        if (sort === 'due_asc') return String(a.dueDate || '9999').localeCompare(String(b.dueDate || '9999'));
+        if (sort === 'po_date_desc') return String(b.poDate || '').localeCompare(String(a.poDate || ''));
+        if (sort === 'po_num_asc') return String(a.poNumber || '').localeCompare(String(b.poNumber || ''));
+        if (sort === 'progress_desc') return Number(b.progress || 0) - Number(a.progress || 0);
+        if (sort === 'progress_asc') return Number(a.progress || 0) - Number(b.progress || 0);
+        return 0;
+      });
+      return list;
+    }
+
+    function renderPO() {
+      const total = state.pos.length;
+      const inProg = state.pos.filter(p => p.status === 'In Progress').length;
+      const done = state.pos.filter(p => p.status === 'Selesai').length;
+      const overdue = state.pos.filter(p => !['Selesai', 'Dibatalkan'].includes(p.status) && (daysUntil(p.dueDate) ?? 99) < 0).length;
+      $('po-kpis').innerHTML = [
+        ['Total PO', total, 'text-slate-900'],
+        ['In Progress', inProg, 'text-blue-600'],
+        ['Selesai', done, 'text-emerald-600'],
+        ['Lewat Due Date', overdue, 'text-red-600']
+      ].map(([l, v, c]) => `
+        <div class="bg-white rounded-xl border border-slate-200 p-3 shadow-sm">
+          <div class="text-[11px] font-medium text-slate-500">${l}</div>
+          <div class="text-xl font-bold ${c} mt-0.5">${v}</div>
+        </div>
+      `).join('');
+
+      const list = getFilteredPOs();
+      const admin = isAdmin();
+      if (!list.length) {
+        $('po-table-body').innerHTML = `<tr><td colspan="10" class="py-10 text-center text-slate-400">Belum ada data PO yang sesuai filter.</td></tr>`;
+        return;
+      }
+
+      $('po-table-body').innerHTML = list.map((p, idx) => {
+        const linkedCount = state.spks.filter(s => s.poId === p.id || (s.poNumber && s.poNumber === p.poNumber)).length;
+        const pct = Math.max(0, Math.min(100, Number(p.progress || 0)));
+        return `
+          <tr class="hover:bg-slate-50 transition">
+            <td class="px-3 py-3 text-center font-semibold text-slate-500">${idx + 1}</td>
+            <td class="px-3 py-3 whitespace-nowrap text-slate-600">${escapeHtml(formatDateID(p.poDate))}</td>
+            <td class="px-3 py-3 whitespace-nowrap">
+              <div class="font-bold text-slate-900">${escapeHtml(p.poNumber)}</div>
+              ${linkedCount ? `<span class="inline-block mt-0.5 text-[10px] font-semibold px-1.5 py-0.2 rounded bg-blue-50 text-blue-700">${linkedCount} SPK</span>` : ''}
+            </td>
+            <td class="px-3 py-3 font-medium text-slate-800">${escapeHtml(p.customer)}</td>
+            <td class="px-3 py-3 text-slate-700 max-w-[220px]">${escapeHtml(p.itemName)}</td>
+            <td class="px-3 py-3 text-right whitespace-nowrap font-semibold">${escapeHtml(p.qty)} <span class="text-slate-500 font-normal">${escapeHtml(p.unit || 'Unit')}</span></td>
+            <td class="px-3 py-3 whitespace-nowrap">
+              <div class="text-slate-800 font-medium">${escapeHtml(formatDateID(p.dueDate))}</div>
+              ${dueBadge(p.dueDate, p.status)}
+            </td>
+            <td class="px-3 py-3">
+              <div class="flex items-center justify-between text-[10px] font-bold mb-1">
+                <span>${pct}%</span>
+                ${admin ? `<span class="flex gap-1"><button type="button" data-po-prog="${escapeHtml(p.id)}" data-delta="-10" class="px-1 rounded bg-slate-200 hover:bg-slate-300">-10</button><button type="button" data-po-prog="${escapeHtml(p.id)}" data-delta="10" class="px-1 rounded bg-blue-100 text-blue-700 hover:bg-blue-200">+10</button></span>` : ''}
+              </div>
+              <div class="w-full h-2 bg-slate-200 rounded-full overflow-hidden">
+                <div class="h-full ${progressColor(pct)} transition-all" style="width:${pct}%"></div>
+              </div>
+            </td>
+            <td class="px-3 py-3 text-center whitespace-nowrap">${poStatusBadge(p.status)}</td>
+            <td class="px-3 py-3 text-center">
+              <div class="inline-flex items-center gap-1">
+                <button type="button" data-po-detail="${escapeHtml(p.id)}" title="Detail PO" class="p-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700"><i data-lucide="eye" class="w-3.5 h-3.5"></i></button>
+                ${admin ? `
+                  <button type="button" data-po-spk="${escapeHtml(p.id)}" title="Buat SPK dari PO" class="p-1.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700"><i data-lucide="clipboard-plus" class="w-3.5 h-3.5"></i></button>
+                  <button type="button" data-po-edit="${escapeHtml(p.id)}" title="Edit PO" class="p-1.5 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700"><i data-lucide="pencil" class="w-3.5 h-3.5"></i></button>
+                  <button type="button" data-po-del="${escapeHtml(p.id)}" title="Hapus PO" class="p-1.5 rounded-lg bg-red-50 hover:bg-red-100 text-red-600"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
+                ` : ''}
+              </div>
+            </td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    function openPoForm(po = null) {
+      if (!requireAdmin()) return;
+      $('po-form').reset();
+      $('po-id').value = po ? po.id : '';
+      $('po-modal-title').textContent = po ? `Edit PO ${po.poNumber}` : 'Tambah PO Baru';
+      $('po-number').value = po ? po.poNumber : `PO-${new Date().getFullYear()}-${String(state.pos.length + 1).padStart(3, '0')}`;
+      $('po-date').value = po ? po.poDate : todayISO();
+      $('po-customer').value = po ? po.customer : '';
+      $('po-item').value = po ? po.itemName : '';
+      $('po-qty').value = po ? po.qty : 1;
+      $('po-unit').value = po ? (po.unit || 'Unit') : 'Unit';
+      $('po-due-date').value = po ? po.dueDate : addDaysISO(14);
+      const pct = po ? Number(po.progress || 0) : 0;
+      $('po-progress').value = pct;
+      $('po-progress-val').textContent = `${pct}%`;
+      $('po-status').value = po ? (po.status || 'Open') : 'Open';
+      $('po-notes').value = po ? (po.notes || '') : '';
+      openModal('po-modal');
+    }
+
+    function openPoDetail(id) {
+      const p = state.pos.find(x => x.id === id);
+      if (!p) return;
+      const linked = state.spks.filter(s => s.poId === p.id || (s.poNumber && s.poNumber === p.poNumber));
+      $('po-detail-content').innerHTML = `
+        <div class="grid grid-cols-2 gap-2.5 bg-slate-50 border border-slate-200 rounded-xl p-3">
+          <div><div class="text-[10px] text-slate-500">Nomor PO</div><div class="font-bold text-slate-900">${escapeHtml(p.poNumber)}</div></div>
+          <div><div class="text-[10px] text-slate-500">Status</div><div>${poStatusBadge(p.status)}</div></div>
+          <div><div class="text-[10px] text-slate-500">Tanggal PO</div><div class="font-medium">${escapeHtml(formatDateID(p.poDate))}</div></div>
+          <div><div class="text-[10px] text-slate-500">Due Date</div><div class="font-medium">${escapeHtml(formatDateID(p.dueDate))}</div></div>
+          <div class="col-span-2"><div class="text-[10px] text-slate-500">Customer</div><div class="font-bold">${escapeHtml(p.customer)}</div></div>
+          <div class="col-span-2"><div class="text-[10px] text-slate-500">Nama Item</div><div class="font-medium">${escapeHtml(p.itemName)}</div></div>
+          <div><div class="text-[10px] text-slate-500">Quantity</div><div class="font-bold">${escapeHtml(p.qty)} ${escapeHtml(p.unit || 'Unit')}</div></div>
+          <div><div class="text-[10px] text-slate-500">Progress</div><div class="font-bold text-blue-600">${Number(p.progress || 0)}%</div></div>
+          ${p.notes ? `<div class="col-span-2"><div class="text-[10px] text-slate-500">Catatan</div><div>${escapeHtml(p.notes)}</div></div>` : ''}
+          <div class="col-span-2 text-[10px] text-slate-400">Terakhir diperbarui: ${escapeHtml(formatDateTimeID(p.updatedAt))}</div>
+        </div>
+        <div>
+          <h4 class="font-bold text-slate-800 mb-1.5">SPK Terkait (${linked.length})</h4>
+          ${linked.length ? `<div class="space-y-1.5">${linked.map(s => `
+            <div class="flex items-center justify-between p-2 rounded-lg border border-slate-200">
+              <div><span class="font-bold">${escapeHtml(s.spkNumber)}</span> — ${escapeHtml(s.title)}</div>
+              ${spkStatusBadge(s.status)}
+            </div>
+          `).join('')}</div>` : '<p class="text-slate-400">Belum ada SPK yang ditautkan ke PO ini.</p>'}
+        </div>
+      `;
+      openModal('po-detail-modal');
+    }
+
+    function exportPoCSV() {
+      const list = getFilteredPOs();
+      const header = ['No', 'Tanggal PO', 'Nomor PO', 'Nama Customer', 'Nama Item', 'Quantity', 'Satuan', 'Due Date', 'Progress (%)', 'Status PO', 'Catatan'];
+      const rows = list.map((p, i) => [
+        i + 1, p.poDate || '', p.poNumber || '', p.customer || '', p.itemName || '',
+        p.qty || 0, p.unit || 'Unit', p.dueDate || '', Number(p.progress || 0), p.status || '', p.notes || ''
+      ]);
+      const csv = '\uFEFF' + [header, ...rows].map(r => r.map(csvCell).join(';')).join('\r\n');
+      downloadTextFile(`Daftar_PO_${todayISO()}.csv`, csv, 'text/csv;charset=utf-8;');
+      showToast('CSV Daftar PO berhasil diunduh (delimiter ; untuk Excel Indonesia).', 'success');
+    }
+
+    function printPO() {
+      const list = getFilteredPOs();
+      const area = $('print-area');
+      area.className = 'print-landscape';
+      area.innerHTML = `
+        <div style="margin-bottom:12px; display:flex; justify-content:space-between; align-items:flex-end; border-bottom:2px solid #0f172a; padding-bottom:6px;">
+          <div>
+            <h2 style="margin:0; font-size:18px;">REKAP DAFTAR PURCHASE ORDER (PO)</h2>
+            <p style="margin:2px 0 0; font-size:11px; color:#475569;">KontrolProduksi — Manajemen Workshop &amp; Fabrikasi</p>
+          </div>
+          <div style="font-size:11px; text-align:right;">Dicetak: ${escapeHtml(formatDateTimeID(new Date().toISOString()))}<br/>Total: ${list.length} PO</div>
+        </div>
+        <table class="print-table">
+          <thead>
+            <tr>
+              <th style="width:32px; text-align:center;">No.</th>
+              <th>Tgl PO</th><th>Nomor PO</th><th>Nama Customer</th><th>Nama Item</th>
+              <th style="text-align:right;">Qty</th><th>Due Date</th><th style="text-align:right;">Progress</th><th>Status PO</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${list.map((p, i) => `
+              <tr>
+                <td style="text-align:center;">${i + 1}</td>
+                <td>${escapeHtml(formatDateID(p.poDate))}</td>
+                <td><strong>${escapeHtml(p.poNumber)}</strong></td>
+                <td>${escapeHtml(p.customer)}</td>
+                <td>${escapeHtml(p.itemName)}</td>
+                <td style="text-align:right;">${escapeHtml(p.qty)} ${escapeHtml(p.unit || 'Unit')}</td>
+                <td>${escapeHtml(formatDateID(p.dueDate))}</td>
+                <td style="text-align:right;">${Number(p.progress || 0)}%</td>
+                <td>${escapeHtml(p.status)}</td>
+              </tr>
+            `).join('')}
+          </tbody>
+        </table>
+      `;
+      window.print();
+    }
+
+    // ==================== 3. RENDER MANAJEMEN SPK ====================
+    function renderSPK() {
+      const q = $('spk-search').value.trim().toLowerCase();
+      const status = $('spk-filter-status').value;
+      const list = state.spks.filter(s => {
+        if (status && s.status !== status) return false;
+        if (q) {
+          const hay = `${s.spkNumber || ''} ${s.poNumber || ''} ${s.title || ''} ${s.customer || ''} ${s.notes || ''}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+      const admin = isAdmin();
+      if (!list.length) {
+        $('spk-list-container').innerHTML = `<div class="col-span-full bg-white rounded-2xl border border-slate-200 p-10 text-center text-xs text-slate-400">Belum ada SPK yang sesuai filter.</div>`;
+        return;
+      }
+
+      $('spk-list-container').innerHTML = list.map(s => {
+        const pct = calcSpkProgress(s);
+        const routing = Array.isArray(s.routing) ? s.routing : [];
+        return `
+          <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm space-y-3">
+            <div class="flex items-start justify-between gap-2">
+              <div>
+                <div class="flex items-center flex-wrap gap-1.5">
+                  <span class="font-bold text-sm text-slate-900">${escapeHtml(s.spkNumber)}</span>
+                  ${spkStatusBadge(s.status)}
+                  ${s.poNumber ? `<span class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200">PO: ${escapeHtml(s.poNumber)}</span>` : ''}
+                  ${s.priority === 'Urgent' ? `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-red-600 text-white">URGENT</span>` : ''}
+                </div>
+                <h4 class="font-semibold text-sm text-slate-800 mt-1">${escapeHtml(s.title)}</h4>
+                <p class="text-[11px] text-slate-500">${escapeHtml(s.customer)} &bull; Qty: ${escapeHtml(s.qty || 1)} &bull; Target: ${escapeHtml(formatDateID(s.dueDate))}</p>
+              </div>
+              <div class="text-right font-bold text-blue-600 text-sm">${pct}%</div>
+            </div>
+
+            <div class="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
+              <div class="h-full ${progressColor(pct)}" style="width:${pct}%"></div>
+            </div>
+
+            ${routing.length ? `
+              <div class="space-y-1.5">
+                ${routing.map((r, rIdx) => `
+                  <div class="flex items-center justify-between gap-2 text-[11px] bg-slate-50 px-2.5 py-1.5 rounded-lg border border-slate-200">
+                    <div class="min-w-0">
+                      <span class="font-bold text-slate-800">${escapeHtml(r.station)}</span>:
+                      <span class="text-slate-600">${escapeHtml(r.task)}</span>
+                      <span class="text-slate-400">(${escapeHtml(r.estHours || 0)}j)</span>
+                    </div>
+                    ${admin ? `
+                      <select data-spk-step="${escapeHtml(s.id)}" data-idx="${rIdx}" class="text-[10px] font-semibold border border-slate-300 rounded px-1.5 py-0.5 bg-white">
+                        <option value="Belum" ${r.status === 'Belum' ? 'selected' : ''}>Belum</option>
+                        <option value="Proses" ${r.status === 'Proses' ? 'selected' : ''}>Proses</option>
+                        <option value="Selesai" ${r.status === 'Selesai' ? 'selected' : ''}>Selesai</option>
+                      </select>
+                    ` : `<span class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-white border border-slate-200">${escapeHtml(r.status)}</span>`}
+                  </div>
+                `).join('')}
+              </div>
+            ` : ''}
+
+            <div class="flex flex-wrap items-center justify-end gap-1.5 pt-2 border-t border-slate-100">
+              <button type="button" data-spk-print="${escapeHtml(s.id)}" class="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 text-[11px] font-semibold flex items-center gap-1"><i data-lucide="printer" class="w-3.5 h-3.5"></i> Cetak A4</button>
+              ${admin ? `
+                <button type="button" data-spk-edit="${escapeHtml(s.id)}" class="px-2.5 py-1.5 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 text-[11px] font-semibold flex items-center gap-1"><i data-lucide="pencil" class="w-3.5 h-3.5"></i> Edit</button>
+                <button type="button" data-spk-del="${escapeHtml(s.id)}" class="px-2.5 py-1.5 rounded-lg bg-red-50 hover:bg-red-100 text-red-600 text-[11px] font-semibold flex items-center gap-1"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i> Hapus</button>
+              ` : ''}
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function addRoutingRow(step = {}) {
+      const names = state.stations.length ? state.stations.map(s => s.name) : DEFAULT_STATIONS.map(s => s.name);
+      const div = document.createElement('div');
+      div.className = 'routing-row grid grid-cols-1 sm:grid-cols-12 gap-1.5 bg-white p-2 rounded-lg border border-slate-200 items-center';
+      div.innerHTML = `
+        <select class="r-station sm:col-span-3 px-2 py-1.5 text-xs border border-slate-300 rounded-lg bg-white">
+          ${names.map(n => `<option value="${escapeHtml(n)}" ${step.station === n ? 'selected' : ''}>${escapeHtml(n)}</option>`).join('')}
+        </select>
+        <input type="text" class="r-task sm:col-span-4 px-2 py-1.5 text-xs border border-slate-300 rounded-lg" placeholder="Uraian pekerjaan" value="${escapeHtml(step.task || '')}" />
+        <input type="number" step="0.5" min="0" class="r-hours sm:col-span-2 px-2 py-1.5 text-xs border border-slate-300 rounded-lg" placeholder="Jam" value="${escapeHtml(step.estHours ?? 4)}" />
+        <select class="r-status sm:col-span-2 px-2 py-1.5 text-xs border border-slate-300 rounded-lg bg-white">
+          <option value="Belum" ${(!step.status || step.status === 'Belum') ? 'selected' : ''}>Belum</option>
+          <option value="Proses" ${step.status === 'Proses' ? 'selected' : ''}>Proses</option>
+          <option value="Selesai" ${step.status === 'Selesai' ? 'selected' : ''}>Selesai</option>
+        </select>
+        <button type="button" class="r-remove sm:col-span-1 text-red-500 hover:bg-red-50 rounded-lg p-1.5 flex justify-center">&times;</button>
+      `;
+      div.querySelector('.r-remove').onclick = () => div.remove();
+      $('spk-routing-rows').appendChild(div);
+    }
+
+    function openSpkForm(spk = null, fromPo = null) {
+      if (!requireAdmin()) return;
+      $('spk-form').reset();
+      populatePoSelect();
+      $('spk-routing-rows').innerHTML = '';
+      $('spk-id').value = spk ? spk.id : '';
+      $('spk-modal-title').textContent = spk ? `Edit SPK ${spk.spkNumber}` : (fromPo ? `Buat SPK dari ${fromPo.poNumber}` : 'Buat SPK Baru');
+      $('spk-number').value = spk ? spk.spkNumber : `SPK-${new Date().getFullYear()}-${String(state.spks.length + 1).padStart(3, '0')}`;
+      $('spk-po-id').value = spk ? (spk.poId || '') : (fromPo ? fromPo.id : '');
+      $('spk-title').value = spk ? spk.title : (fromPo ? fromPo.itemName : '');
+      $('spk-customer').value = spk ? spk.customer : (fromPo ? fromPo.customer : '');
+      $('spk-qty').value = spk ? (spk.qty || 1) : (fromPo ? fromPo.qty : 1);
+      $('spk-priority').value = spk ? (spk.priority || 'Normal') : 'Normal';
+      $('spk-status').value = spk ? (spk.status || 'Antrian') : 'Antrian';
+      $('spk-due').value = spk ? spk.dueDate : (fromPo ? fromPo.dueDate : addDaysISO(7));
+      $('spk-notes').value = spk ? (spk.notes || '') : (fromPo ? (fromPo.notes || '') : '');
+
+      const routing = spk && Array.isArray(spk.routing) && spk.routing.length
+        ? spk.routing
+        : [{ station: (state.stations[0]?.name || 'Bubut 1'), task: '', estHours: 4, status: 'Belum' }];
+      routing.forEach(r => addRoutingRow(r));
+      openModal('spk-modal');
+    }
+
+    function printSPK(id) {
+      const s = state.spks.find(x => x.id === id);
+      if (!s) return;
+      const area = $('print-area');
+      area.className = '';
+      const routing = Array.isArray(s.routing) ? s.routing : [];
+      area.innerHTML = `
+        <div style="border:2px solid #0f172a; padding:14px;">
+          <div style="display:flex; justify-content:space-between; border-bottom:2px solid #0f172a; padding-bottom:8px; margin-bottom:10px;">
+            <div>
+              <h2 style="margin:0; font-size:19px;">KARTU KERJA / SPK (JOB TRAVELER)</h2>
+              <p style="margin:2px 0 0; font-size:11px;">KontrolProduksi — Workshop Manufaktur &amp; Fabrikasi</p>
+            </div>
+            <div style="text-align:right; font-size:12px;">
+              <strong>${escapeHtml(s.spkNumber)}</strong><br/>
+              ${s.poNumber ? `Ref PO: ${escapeHtml(s.poNumber)}` : 'Ref PO: -'}
+            </div>
+          </div>
+          <table class="print-table" style="margin-bottom:12px;">
+            <tr>
+              <th style="width:18%;">Customer</th><td style="width:32%;">${escapeHtml(s.customer)}</td>
+              <th style="width:18%;">Target Selesai</th><td style="width:32%;">${escapeHtml(formatDateID(s.dueDate))}</td>
+            </tr>
+            <tr>
+              <th>Nama Proyek/Item</th><td><strong>${escapeHtml(s.title)}</strong></td>
+              <th>Quantity / Prioritas</th><td>${escapeHtml(s.qty || 1)} &nbsp;|&nbsp; ${escapeHtml(s.priority || 'Normal')}</td>
+            </tr>
+            <tr>
+              <th>Catatan Teknis</th><td colspan="3">${escapeHtml(s.notes || '-')}</td>
+            </tr>
+          </table>
+          <h4 style="margin:8px 0 4px; font-size:12px;">ROUTING &amp; LOG PENGERJAAN OPERATOR</h4>
+          <table class="print-table" style="margin-bottom:18px;">
+            <thead>
+              <tr>
+                <th style="width:28px; text-align:center;">No</th>
+                <th>Stasiun Kerja</th><th>Uraian Pekerjaan</th><th style="text-align:center;">Est (Jam)</th>
+                <th>Nama Operator</th><th>Tgl Mulai</th><th>Tgl Selesai</th><th style="width:70px; text-align:center;">Paraf</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${routing.map((r, i) => `
+                <tr>
+                  <td style="text-align:center;">${i + 1}</td>
+                  <td>${escapeHtml(r.station)}</td>
+                  <td>${escapeHtml(r.task)}</td>
+                  <td style="text-align:center;">${escapeHtml(r.estHours || '')}</td>
+                  <td style="height:30px;"></td><td></td><td></td><td></td>
+                </tr>
+              `).join('')}
+              <tr><td style="text-align:center;">${routing.length + 1}</td><td>QC / Inspeksi</td><td>Pemeriksaan dimensi &amp; fungsi</td><td></td><td style="height:30px;"></td><td></td><td></td><td></td></tr>
+            </tbody>
+          </table>
+          <div style="display:flex; justify-content:space-between; font-size:11px; margin-top:26px; text-align:center;">
+            <div style="width:30%;">Dibuat Oleh (Admin / Eng)<br/><br/><br/>( ______________________ )</div>
+            <div style="width:30%;">Quality Control<br/><br/><br/>( ______________________ )</div>
+            <div style="width:30%;">Diterima (Gudang / Kirim)<br/><br/><br/>( ______________________ )</div>
+          </div>
+        </div>
+      `;
+      window.print();
+    }
+
+    // ==================== 4. RENDER KANBAN ====================
+    function renderKanban() {
+      const admin = isAdmin();
+      const board = $('kanban-board');
+      if (state.kanbanMode === 'status') {
+        const cols = ['Antrian', 'Proses', 'QC', 'Selesai'];
+        board.className = 'grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3.5 items-start';
+        board.innerHTML = cols.map((col, ci) => {
+          const items = state.spks.filter(s => (s.status || 'Antrian') === col);
+          return `
+            <div class="bg-slate-200/70 rounded-2xl p-3 space-y-2.5 border border-slate-200">
+              <div class="flex items-center justify-between px-1">
+                <span class="text-xs font-bold text-slate-800">${col}</span>
+                <span class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-white text-slate-700">${items.length}</span>
+              </div>
+              ${items.length ? items.map(s => `
+                <div class="bg-white rounded-xl p-3 border border-slate-200 shadow-sm space-y-2">
+                  <div class="flex items-center justify-between">
+                    <span class="font-bold text-xs text-slate-900">${escapeHtml(s.spkNumber)}</span>
+                    <span class="text-[10px] font-bold text-blue-600">${calcSpkProgress(s)}%</span>
+                  </div>
+                  <div class="text-xs font-medium text-slate-700">${escapeHtml(s.title)}</div>
+                  <div class="text-[10px] text-slate-500">${escapeHtml(s.customer)} &bull; ${escapeHtml(getActiveStationOfSpk(s))}</div>
+                  ${admin ? `
+                    <div class="flex items-center justify-between pt-1.5 border-t border-slate-100">
+                      <button type="button" data-kanban-move="${escapeHtml(s.id)}" data-status="${cols[ci - 1] || ''}" ${ci === 0 ? 'disabled' : ''} class="px-2 py-1 text-[10px] font-bold rounded bg-slate-100 hover:bg-slate-200 disabled:opacity-30">&larr;</button>
+                      <button type="button" data-kanban-move="${escapeHtml(s.id)}" data-status="${cols[ci + 1] || ''}" ${ci === cols.length - 1 ? 'disabled' : ''} class="px-2 py-1 text-[10px] font-bold rounded bg-blue-100 text-blue-700 hover:bg-blue-200 disabled:opacity-30">&rarr;</button>
+                    </div>
+                  ` : ''}
+                </div>
+              `).join('') : '<div class="text-[11px] text-slate-400 text-center py-5 border border-dashed border-slate-300 rounded-xl">Kosong</div>'}
+            </div>
+          `;
+        }).join('');
+      } else {
+        const stNames = (state.stations.length ? state.stations : DEFAULT_STATIONS).map(s => s.name);
+        board.className = 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5 items-start';
+        board.innerHTML = stNames.map(stName => {
+          const items = state.spks.filter(s => s.status !== 'Selesai' && getActiveStationOfSpk(s) === stName);
+          return `
+            <div class="bg-slate-200/70 rounded-2xl p-3 space-y-2.5 border border-slate-200">
+              <div class="flex items-center justify-between px-1">
+                <span class="text-xs font-bold text-slate-800">${escapeHtml(stName)}</span>
+                <span class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-white text-slate-700">${items.length}</span>
+              </div>
+              ${items.length ? items.map(s => `
+                <div class="bg-white rounded-xl p-3 border border-slate-200 shadow-sm space-y-1">
+                  <div class="flex items-center justify-between"><span class="font-bold text-xs">${escapeHtml(s.spkNumber)}</span>${spkStatusBadge(s.status)}</div>
+                  <div class="text-xs text-slate-700">${escapeHtml(s.title)}</div>
+                  <div class="text-[10px] text-slate-500">Due: ${escapeHtml(formatDateID(s.dueDate))}</div>
+                </div>
+              `).join('') : '<div class="text-[11px] text-slate-400 text-center py-4 border border-dashed border-slate-300 rounded-xl">Siaga</div>'}
+            </div>
+          `;
+        }).join('');
+      }
+    }
+
+    // ==================== 5. RENDER LOG HARIAN ====================
+    function getFilteredLogs() {
+      const fDate = $('log-filter-date').value;
+      const fSt = $('log-filter-station').value;
+      const q = $('log-search').value.trim().toLowerCase();
+      return state.logs.filter(l => {
+        if (fDate && l.date !== fDate) return false;
+        if (fSt && l.station !== fSt) return false;
+        if (q) {
+          const hay = `${l.operator || ''} ${l.spkNumber || ''} ${l.station || ''} ${l.notes || ''}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+    }
+
+    function renderLogs() {
+      const list = getFilteredLogs();
+      const totalMins = list.reduce((a, l) => a + Number(l.durationMinutes || 0), 0);
+      const totalOk = list.reduce((a, l) => a + Number(l.qtyOk || 0), 0);
+      $('log-summary-cards').innerHTML = [
+        ['Total Catatan', list.length],
+        ['Total Durasi', formatHours(totalMins)],
+        ['Total Output OK', `${totalOk} pcs`]
+      ].map(([l, v]) => `
+        <div class="bg-white rounded-xl border border-slate-200 p-3 shadow-sm">
+          <div class="text-[11px] text-slate-500 font-medium">${l}</div>
+          <div class="text-xl font-bold text-slate-900 mt-0.5">${escapeHtml(v)}</div>
+        </div>
+      `).join('');
+
+      const admin = isAdmin();
+      if (!list.length) {
+        $('log-table-body').innerHTML = `<tr><td colspan="9" class="py-10 text-center text-slate-400">Belum ada log harian yang sesuai filter.</td></tr>`;
+        return;
+      }
+      $('log-table-body').innerHTML = list.map(l => `
+        <tr class="hover:bg-slate-50">
+          <td class="px-3 py-2.5 whitespace-nowrap">${escapeHtml(formatDateID(l.date))}</td>
+          <td class="px-3 py-2.5 font-semibold text-slate-800">${escapeHtml(l.operator)}</td>
+          <td class="px-3 py-2.5 whitespace-nowrap">${escapeHtml(l.station)}</td>
+          <td class="px-3 py-2.5 text-slate-700">${escapeHtml(l.spkNumber || 'Umum')}</td>
+          <td class="px-3 py-2.5 text-center whitespace-nowrap font-mono text-[11px]">${escapeHtml(l.startTime)}–${escapeHtml(l.endTime)}</td>
+          <td class="px-3 py-2.5 text-right font-bold text-blue-600 whitespace-nowrap">${escapeHtml(formatHours(l.durationMinutes))}</td>
+          <td class="px-3 py-2.5 text-center whitespace-nowrap"><span class="text-emerald-600 font-bold">${escapeHtml(l.qtyOk || 0)}</span> / <span class="text-red-500">${escapeHtml(l.qtyNg || 0)}</span></td>
+          <td class="px-3 py-2.5 text-slate-600 max-w-[200px]">${escapeHtml(l.notes || '-')}</td>
+          <td class="px-3 py-2.5 text-center">
+            ${admin ? `<button type="button" data-log-del="${escapeHtml(l.id)}" class="p-1.5 rounded-lg bg-red-50 hover:bg-red-100 text-red-600"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>` : '-'}
+          </td>
+        </tr>
+      `).join('');
+    }
+
+    function exportLogCSV() {
+      const list = getFilteredLogs();
+      const header = ['Tanggal', 'Operator', 'Stasiun', 'SPK', 'Jam Mulai', 'Jam Selesai', 'Durasi (Menit)', 'Durasi (Jam)', 'Qty OK', 'Qty NG', 'Catatan'];
+      const rows = list.map(l => [
+        l.date || '', l.operator || '', l.station || '', l.spkNumber || 'Umum',
+        l.startTime || '', l.endTime || '', Number(l.durationMinutes || 0),
+        ((l.durationMinutes || 0) / 60).toFixed(2).replace('.', ','),
+        Number(l.qtyOk || 0), Number(l.qtyNg || 0), l.notes || ''
+      ]);
+      const csv = '\uFEFF' + [header, ...rows].map(r => r.map(csvCell).join(';')).join('\r\n');
+      downloadTextFile(`Log_Harian_Operator_${todayISO()}.csv`, csv, 'text/csv;charset=utf-8;');
+      showToast('CSV Log Harian berhasil diunduh (ramah Excel Indonesia).', 'success');
+    }
+
+    // ==================== 6. RENDER MASTER STASIUN ====================
+    function renderMasterStations() {
+      const list = state.stations;
+      const admin = isAdmin();
+      $('station-master-grid').innerHTML = list.length ? list.map(st => `
+        <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm flex flex-col justify-between gap-3">
+          <div>
+            <div class="flex items-center justify-between gap-2">
+              <span class="font-bold text-sm text-slate-900">${escapeHtml(st.name)}</span>
+              <span class="text-[10px] font-bold px-2 py-0.5 rounded-full ${st.status === 'Aktif' ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700'}">${escapeHtml(st.status)}</span>
+            </div>
+            <p class="text-xs text-slate-500 mt-1">${escapeHtml(st.type)} &bull; ${escapeHtml(st.capacityHours || 8)} jam/hari</p>
+          </div>
+          ${admin ? `
+            <div class="flex justify-end gap-1.5 pt-2 border-t border-slate-100">
+              <button type="button" data-st-edit="${escapeHtml(st.id)}" class="px-2.5 py-1 rounded-lg bg-blue-50 text-blue-700 text-[11px] font-semibold">Edit</button>
+              <button type="button" data-st-del="${escapeHtml(st.id)}" class="px-2.5 py-1 rounded-lg bg-red-50 text-red-600 text-[11px] font-semibold">Hapus</button>
+            </div>
+          ` : ''}
+        </div>
+      `).join('') : '<div class="col-span-full bg-white rounded-2xl border border-slate-200 p-8 text-center text-xs text-slate-400">Belum ada stasiun kerja. Admin dapat mengklik "Isi 8 Stasiun & Data Contoh".</div>';
+    }
+
+    // ==================== 7. RENDER PENGGUNA ====================
+    function renderUsers() {
+      $('users-total-badge').textContent = `${state.users.length} pengguna`;
+      const adminCount = state.users.filter(u => u.role === 'admin').length;
+      $('users-table-body').innerHTML = state.users.map(u => {
+        const isSelf = state.currentUser && u.id === state.currentUser.id;
+        const onlyAdmin = u.role === 'admin' && adminCount <= 1;
+        return `
+          <tr class="hover:bg-slate-50">
+            <td class="px-4 py-3 font-semibold text-slate-900">${escapeHtml(u.name)} ${isSelf ? '<span class="text-[10px] text-blue-600">(Anda)</span>' : ''}</td>
+            <td class="px-4 py-3 text-slate-600">${escapeHtml(u.email)}</td>
+            <td class="px-4 py-3 text-center">
+              <span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${u.role === 'admin' ? 'bg-blue-100 text-blue-700' : 'bg-slate-100 text-slate-700'}">${u.role === 'admin' ? 'Admin' : 'Viewer'}</span>
+            </td>
+            <td class="px-4 py-3 text-slate-500 whitespace-nowrap">${escapeHtml(formatDateTimeID(u.createdAt))}</td>
+            <td class="px-4 py-3 text-center">
+              <div class="inline-flex items-center gap-1.5">
+                <button type="button" data-user-role="${escapeHtml(u.id)}" data-next-role="${u.role === 'admin' ? 'viewer' : 'admin'}" ${onlyAdmin ? 'disabled' : ''} class="px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 text-[10px] font-semibold disabled:opacity-40">
+                  Jadikan ${u.role === 'admin' ? 'Viewer' : 'Admin'}
+                </button>
+                <button type="button" data-user-reset="${escapeHtml(u.id)}" class="px-2 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-700 text-[10px] font-semibold">Reset Pass</button>
+                <button type="button" data-user-del="${escapeHtml(u.id)}" ${isSelf || onlyAdmin ? 'disabled' : ''} class="px-2 py-1 rounded-lg bg-red-50 hover:bg-red-100 text-red-600 text-[10px] font-semibold disabled:opacity-40">Hapus</button>
+              </div>
+            </td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    // ==================== GENERATOR IKON & FILE PWA ====================
+    function generateIconBlob(size) {
+      return new Promise((resolve) => {
+        const canvas = document.createElement('canvas');
+        canvas.width = size;
+        canvas.height = size;
+        const ctx = canvas.getContext('2d');
+        // Background
+        const grad = ctx.createLinearGradient(0, 0, size, size);
+        grad.addColorStop(0, '#0f172a');
+        grad.addColorStop(1, '#1e3a8a');
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, size, size);
+        // Factory glyph
+        ctx.fillStyle = '#3b82f6';
+        ctx.beginPath();
+        const pad = size * 0.14;
+        ctx.roundRect ? ctx.roundRect(pad, pad, size - pad * 2, size - pad * 2, size * 0.18) : ctx.rect(pad, pad, size - pad * 2, size - pad * 2);
+        ctx.fill();
+        ctx.fillStyle = '#ffffff';
+        const s = size;
+        ctx.beginPath();
+        ctx.moveTo(s * 0.25, s * 0.72);
+        ctx.lineTo(s * 0.25, s * 0.44);
+        ctx.lineTo(s * 0.42, s * 0.54);
+        ctx.lineTo(s * 0.42, s * 0.44);
+        ctx.lineTo(s * 0.59, s * 0.54);
+        ctx.lineTo(s * 0.59, s * 0.30);
+        ctx.lineTo(s * 0.74, s * 0.30);
+        ctx.lineTo(s * 0.74, s * 0.72);
+        ctx.closePath();
+        ctx.fill();
+        canvas.toBlob(resolve, 'image/png');
+      });
+    }
+
+    function buildSwContent() {
+      return [
+        "const CACHE_NAME = 'kontrol-produksi-v2';",
+        "const CORE_ASSETS = ['./manifest.json', './icon-192.png', './icon-512.png'];",
+        "self.addEventListener('install', (e) => {",
+        "  self.skipWaiting();",
+        "  e.waitUntil(caches.open(CACHE_NAME).then((c) => c.addAll(CORE_ASSETS).catch(() => {})));",
+        "});",
+        "self.addEventListener('activate', (e) => {",
+        "  e.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)))).then(() => self.clients.claim()));",
+        "});",
+        "self.addEventListener('fetch', (e) => {",
+        "  const req = e.request;",
+        "  if (req.method !== 'GET') return;",
+        "  const url = new URL(req.url);",
+        "  if (url.origin !== self.location.origin) return;",
+        "  if (req.mode === 'navigate' || url.pathname.endsWith('.html') || url.pathname.endsWith('/')) {",
+        "    e.respondWith(fetch(req, { cache: 'no-store' }).then((res) => { const clone = res.clone(); caches.open(CACHE_NAME).then((c) => c.put(req, clone)); return res; }).catch(() => caches.match(req)));",
+        "    return;",
+        "  }",
+        "  e.respondWith(caches.match(req).then((hit) => hit || fetch(req)));",
+        "});"
+      ].join('\n');
+    }
+
+    function buildManifestContent() {
+      return JSON.stringify({
+        name: 'KontrolProduksi — Manajemen Workshop & Fabrikasi',
+        short_name: 'KontrolProduksi',
+        start_url: './',
+        scope: './',
+        display: 'standalone',
+        background_color: '#0f172a',
+        theme_color: '#0f172a',
+        icons: [
+          { src: './icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any maskable' },
+          { src: './icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any maskable' }
+        ]
+      }, null, 2);
+    }
+
+    async function clearAllCachesAndReload() {
+      try {
+        if ('serviceWorker' in navigator) {
+          const regs = await navigator.serviceWorker.getRegistrations();
+          await Promise.all(regs.map(r => r.unregister()));
+        }
+        if ('caches' in window) {
+          const keys = await caches.keys();
+          await Promise.all(keys.map(k => caches.delete(k)));
+        }
+      } catch (e) { console.warn(e); }
+      location.href = location.pathname + '?v=' + Date.now();
+    }
+
+    // ==================== EVENT BINDINGS ====================
+    function switchTab(tab) {
+      state.activeTab = tab;
+      document.querySelectorAll('.nav-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
+      document.querySelectorAll('.tab-panel').forEach(p => p.classList.toggle('hidden', p.id !== `tab-${tab}`));
+      if (tab === 'dashboard') renderDashboard();
+      refreshIcons();
+    }
+
+    function bindEvents() {
+      $('tab-login-btn').onclick = () => switchAuthTab('login');
+      $('tab-register-btn').onclick = () => switchAuthTab('register');
+      $('login-form').onsubmit = handleLoginSubmit;
+      $('register-form').onsubmit = handleRegisterSubmit;
+      $('btn-forgot-pass').onclick = () => openModal('forgot-modal');
+      $('btn-clear-sw-auth').onclick = clearAllCachesAndReload;
+      $('btn-logout').onclick = () => handleLogout(true);
+
+      document.querySelectorAll('[data-toggle-pass]').forEach(btn => {
+        btn.onclick = () => {
+          const inp = $(btn.dataset.togglePass);
+          inp.type = inp.type === 'password' ? 'text' : 'password';
+        };
+      });
+
+      document.querySelectorAll('.nav-btn').forEach(btn => {
+        btn.onclick = () => switchTab(btn.dataset.tab);
+      });
+      document.querySelectorAll('[data-goto]').forEach(btn => {
+        btn.onclick = () => switchTab(btn.dataset.goto);
+      });
+      document.querySelectorAll('[data-close]').forEach(btn => {
+        btn.onclick = () => closeModal(btn.dataset.close);
+      });
+
+      // PO Events
+      $('btn-add-po').onclick = () => openPoForm();
+      $('po-progress').oninput = (e) => { $('po-progress-val').textContent = `${e.target.value}%`; };
+      $('po-search').oninput = renderPO;
+      $('po-filter-status').onchange = renderPO;
+      $('po-sort').onchange = renderPO;
+      $('btn-export-po-csv').onclick = exportPoCSV;
+      $('btn-print-po').onclick = printPO;
+
+      $('po-form').onsubmit = async (e) => {
+        e.preventDefault();
+        if (!requireAdmin()) return;
+        const id = $('po-id').value;
+        const progress = Number($('po-progress').value || 0);
+        let status = $('po-status').value;
+        if (progress >= 100 && status === 'In Progress') status = 'Selesai';
+        const data = {
+          poNumber: $('po-number').value.trim(),
+          poDate: $('po-date').value,
+          customer: $('po-customer').value.trim(),
+          itemName: $('po-item').value.trim(),
+          qty: Number($('po-qty').value || 1),
+          unit: $('po-unit').value.trim() || 'Unit',
+          dueDate: $('po-due-date').value,
+          progress, status,
+          notes: $('po-notes').value.trim(),
+          updatedAt: new Date().toISOString()
+        };
+        try {
+          if (id) await updateDoc(doc(state.db, 'purchase_orders', id), data);
+          else await addDoc(collection(state.db, 'purchase_orders'), data);
+          closeModal('po-modal');
+          showToast(id ? 'PO berhasil diperbarui.' : 'PO baru berhasil disimpan.', 'success');
+        } catch (err) {
+          showToast(`Gagal menyimpan PO: ${err.message}`, 'error');
+        }
+      };
+
+      // SPK Events
+      $('btn-add-spk').onclick = () => openSpkForm();
+      $('btn-add-routing-row').onclick = () => addRoutingRow();
+      $('spk-search').oninput = renderSPK;
+      $('spk-filter-status').onchange = renderSPK;
+      $('spk-form').onsubmit = async (e) => {
+        e.preventDefault();
+        if (!requireAdmin()) return;
+        const id = $('spk-id').value;
+        const poId = $('spk-po-id').value;
+        const poObj = state.pos.find(p => p.id === poId);
+        const routing = [];
+        document.querySelectorAll('#spk-routing-rows .routing-row').forEach(row => {
+          const task = row.querySelector('.r-task').value.trim();
+          const station = row.querySelector('.r-station').value;
+          if (station || task) {
+            routing.push({
+              station,
+              task: task || 'Proses produksi',
+              estHours: Number(row.querySelector('.r-hours').value || 0),
+              status: row.querySelector('.r-status').value
+            });
+          }
+        });
+        const data = {
+          spkNumber: $('spk-number').value.trim(),
+          poId: poId || '',
+          poNumber: poObj ? poObj.poNumber : '',
+          title: $('spk-title').value.trim(),
+          customer: $('spk-customer').value.trim(),
+          qty: Number($('spk-qty').value || 1),
+          priority: $('spk-priority').value,
+          status: $('spk-status').value,
+          dueDate: $('spk-due').value,
+          notes: $('spk-notes').value.trim(),
+          routing,
+          updatedAt: new Date().toISOString()
+        };
+        try {
+          if (id) await updateDoc(doc(state.db, 'spks', id), data);
+          else await addDoc(collection(state.db, 'spks'), data);
+          closeModal('spk-modal');
+          showToast(id ? 'SPK diperbarui.' : 'SPK baru berhasil dibuat.', 'success');
+        } catch (err) {
+          showToast(`Gagal menyimpan SPK: ${err.message}`, 'error');
+        }
+      };
+
+      // Kanban Toggle
+      $('kanban-mode-status').onclick = () => {
+        state.kanbanMode = 'status';
+        $('kanban-mode-status').className = 'px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-900 text-white transition';
+        $('kanban-mode-station').className = 'px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-100 transition';
+        renderKanban();
+      };
+      $('kanban-mode-station').onclick = () => {
+        state.kanbanMode = 'station';
+        $('kanban-mode-station').className = 'px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-900 text-white transition';
+        $('kanban-mode-status').className = 'px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-100 transition';
+        renderKanban();
+      };
+
+      // Log Events
+      $('btn-add-log').onclick = () => {
+        if (!requireAdmin()) return;
+        $('log-form').reset();
+        $('log-id').value = '';
+        $('log-date').value = todayISO();
+        $('log-start').value = '08:00';
+        $('log-end').value = '12:00';
+        $('log-duration-preview').textContent = formatHours(calcDurationMinutes('08:00', '12:00'));
+        populateStationSelects();
+        populateSpkSelect();
+        openModal('log-modal');
+      };
+      const updateDur = () => {
+        $('log-duration-preview').textContent = formatHours(calcDurationMinutes($('log-start').value, $('log-end').value));
+      };
+      $('log-start').oninput = updateDur;
+      $('log-end').oninput = updateDur;
+      $('log-filter-date').onchange = renderLogs;
+      $('log-filter-station').onchange = renderLogs;
+      $('log-search').oninput = renderLogs;
+      $('btn-export-log-csv').onclick = exportLogCSV;
+      $('log-form').onsubmit = async (e) => {
+        e.preventDefault();
+        if (!requireAdmin()) return;
+        const spkId = $('log-spk').value;
+        const spkObj = state.spks.find(s => s.id === spkId);
+        const startTime = $('log-start').value;
+        const endTime = $('log-end').value;
+        const data = {
+          date: $('log-date').value,
+          operator: $('log-operator').value.trim(),
+          station: $('log-station').value,
+          spkId: spkId || '',
+          spkNumber: spkObj ? spkObj.spkNumber : '',
+          startTime, endTime,
+          durationMinutes: calcDurationMinutes(startTime, endTime),
+          qtyOk: Number($('log-qty-ok').value || 0),
+          qtyNg: Number($('log-qty-ng').value || 0),
+          notes: $('log-notes').value.trim(),
+          updatedAt: new Date().toISOString()
+        };
+        try {
+          await addDoc(collection(state.db, 'daily_logs'), data);
+          closeModal('log-modal');
+          showToast('Log harian berhasil disimpan.', 'success');
+        } catch (err) {
+          showToast(`Gagal menyimpan log: ${err.message}`, 'error');
+        }
+      };
+
+      // Master Station Events
+      $('btn-add-station').onclick = () => {
+        if (!requireAdmin()) return;
+        $('station-form').reset();
+        $('station-id').value = '';
+        $('station-modal-title').textContent = 'Tambah Stasiun Kerja';
+        openModal('station-modal');
+      };
+      $('station-form').onsubmit = async (e) => {
+        e.preventDefault();
+        if (!requireAdmin()) return;
+        const id = $('station-id').value;
+        const data = {
+          name: $('station-name').value.trim(),
+          type: $('station-type').value,
+          capacityHours: Number($('station-cap').value || 8),
+          status: $('station-status').value,
+          updatedAt: new Date().toISOString()
+        };
+        try {
+          if (id) await updateDoc(doc(state.db, 'stations', id), data);
+          else await addDoc(collection(state.db, 'stations'), data);
+          closeModal('station-modal');
+          showToast('Data stasiun tersimpan.', 'success');
+        } catch (err) {
+          showToast(`Gagal menyimpan stasiun: ${err.message}`, 'error');
+        }
+      };
+      $('btn-seed-sample').onclick = () => {
+        if (!requireAdmin()) return;
+        seedDefaultData(false);
+      };
+
+      // Backup / Restore JSON
+      $('btn-backup-json').onclick = () => {
+        const payload = {
+          app: 'KontrolProduksi',
+          exportedAt: new Date().toISOString(),
+          stations: state.stations,
+          purchase_orders: state.pos,
+          spks: state.spks,
+          daily_logs: state.logs
+        };
+        downloadTextFile(`Backup_KontrolProduksi_${todayISO()}.json`, JSON.stringify(payload, null, 2), 'application/json');
+        showToast('Backup JSON berhasil diunduh (simpan di perangkat lokal/Drive pribadi).', 'success');
+      };
+
+      $('input-restore-json').onchange = async (e) => {
+        const file = e.target.files?.[0];
+        if (!file || !requireAdmin()) return;
+        try {
+          const parsed = JSON.parse(await file.text());
+          if (!confirm('Pulihkan data dari file JSON ini? Dokumen dengan ID sama akan ditimpa.')) return;
+          const batch = writeBatch(state.db);
+          ['stations', 'purchase_orders', 'spks', 'daily_logs'].forEach(col => {
+            (parsed[col] || []).forEach(item => {
+              const id = item.id || doc(collection(state.db, col)).id;
+              const copy = { ...item }; delete copy.id;
+              batch.set(doc(state.db, col, id), copy, { merge: true });
+            });
+          });
+          await batch.commit();
+          showToast('Restore data JSON selesai!', 'success');
+        } catch (err) {
+          showToast(`Gagal restore JSON: ${err.message}`, 'error');
+        } finally {
+          e.target.value = '';
+        }
+      };
+
+      // Users & Rules
+      $('btn-copy-rules').onclick = async () => {
+        const text = $('firestore-rules-pre').innerText;
+        try { await navigator.clipboard.writeText(text); showToast('Firestore Rules disalin.', 'success'); }
+        catch (_) { showToast('Gagal menyalin otomatis, silakan blok & salin manual.', 'warn'); }
+      };
+      $('reset-pass-form').onsubmit = async (e) => {
+        e.preventDefault();
+        if (!requireAdmin()) return;
+        const uid = $('reset-user-id').value;
+        const newPass = $('reset-new-pass').value;
+        try {
+          const salt = randomSaltHex();
+          const passwordHash = await hashPassword(newPass, salt);
+          await updateDoc(doc(state.db, 'user_accounts', uid), { salt, passwordHash, hashFormat: 'v2', updatedAt: new Date().toISOString() });
+          closeModal('reset-pass-modal');
+          showToast('Password pengguna berhasil direset.', 'success');
+        } catch (err) {
+          showToast(`Gagal reset password: ${err.message}`, 'error');
+        }
+      };
+
+      // PWA Buttons
+      $('btn-pwa-guide').onclick = () => openModal('pwa-modal');
+      $('dl-icon-192').onclick = async () => {
+        const b = await generateIconBlob(192);
+        downloadTextFile('icon-192.png', b, 'image/png');
+      };
+      $('dl-icon-512').onclick = async () => {
+        const b = await generateIconBlob(512);
+        downloadTextFile('icon-512.png', b, 'image/png');
+      };
+      $('dl-manifest').onclick = () => downloadTextFile('manifest.json', buildManifestContent(), 'application/json');
+      $('dl-sw').onclick = () => downloadTextFile('sw.js', buildSwContent(), 'application/javascript');
+
+      $('btn-install-pwa').onclick = async () => {
+        if (state.deferredPrompt) {
+          state.deferredPrompt.prompt();
+          await state.deferredPrompt.userChoice;
+          state.deferredPrompt = null;
+          $('btn-install-pwa').classList.add('hidden');
+        } else {
+          openModal('pwa-modal');
+        }
+      };
+
+      // Delegated Dynamic Click & Change Handlers
+      document.addEventListener('click', async (e) => {
+        const btn = e.target.closest('button');
+        if (!btn) return;
+        try {
+          if (btn.dataset.poDetail) openPoDetail(btn.dataset.poDetail);
+          else if (btn.dataset.poEdit) {
+            const p = state.pos.find(x => x.id === btn.dataset.poEdit);
+            if (p) openPoForm(p);
+          } else if (btn.dataset.poSpk) {
+            const p = state.pos.find(x => x.id === btn.dataset.poSpk);
+            if (p) { switchTab('spk'); openSpkForm(null, p); }
+          } else if (btn.dataset.poProg) {
+            if (!requireAdmin()) return;
+            const p = state.pos.find(x => x.id === btn.dataset.poProg);
+            if (!p) return;
+            const next = Math.max(0, Math.min(100, Number(p.progress || 0) + Number(btn.dataset.delta || 0)));
+            const status = next >= 100 ? 'Selesai' : (next > 0 && p.status === 'Open' ? 'In Progress' : p.status);
+            await updateDoc(doc(state.db, 'purchase_orders', p.id), { progress: next, status, updatedAt: new Date().toISOString() });
+          } else if (btn.dataset.poDel) {
+            if (!requireAdmin()) return;
+            if (confirm('Hapus PO ini secara permanen?')) {
+              await deleteDoc(doc(state.db, 'purchase_orders', btn.dataset.poDel));
+              showToast('PO dihapus.', 'info');
+            }
+          } else if (btn.dataset.spkPrint) printSPK(btn.dataset.spkPrint);
+          else if (btn.dataset.spkEdit) {
+            const s = state.spks.find(x => x.id === btn.dataset.spkEdit);
+            if (s) openSpkForm(s);
+          } else if (btn.dataset.spkDel) {
+            if (!requireAdmin()) return;
+            if (confirm('Hapus SPK ini?')) {
+              await deleteDoc(doc(state.db, 'spks', btn.dataset.spkDel));
+              showToast('SPK dihapus.', 'info');
+            }
+          } else if (btn.dataset.kanbanMove && btn.dataset.status) {
+            if (!requireAdmin()) return;
+            await updateDoc(doc(state.db, 'spks', btn.dataset.kanbanMove), { status: btn.dataset.status, updatedAt: new Date().toISOString() });
+          } else if (btn.dataset.logDel) {
+            if (!requireAdmin()) return;
+            if (confirm('Hapus catatan log ini?')) {
+              await deleteDoc(doc(state.db, 'daily_logs', btn.dataset.logDel));
+              showToast('Log dihapus.', 'info');
+            }
+          } else if (btn.dataset.stEdit) {
+            if (!requireAdmin()) return;
+            const st = state.stations.find(x => x.id === btn.dataset.stEdit);
+            if (!st) return;
+            $('station-id').value = st.id;
+            $('station-name').value = st.name;
+            $('station-type').value = st.type || 'Bubut';
+            $('station-cap').value = st.capacityHours || 8;
+            $('station-status').value = st.status || 'Aktif';
+            $('station-modal-title').textContent = `Edit ${st.name}`;
+            openModal('station-modal');
+          } else if (btn.dataset.stDel) {
+            if (!requireAdmin()) return;
+            if (confirm('Hapus stasiun ini?')) {
+              await deleteDoc(doc(state.db, 'stations', btn.dataset.stDel));
+              showToast('Stasiun dihapus.', 'info');
+            }
+          } else if (btn.dataset.userRole) {
+            if (!requireAdmin()) return;
+            const nextRole = btn.dataset.nextRole;
+            await updateDoc(doc(state.db, 'user_accounts', btn.dataset.userRole), { role: nextRole, updatedAt: new Date().toISOString() });
+            showToast(`Peran pengguna diubah ke ${nextRole === 'admin' ? 'Admin' : 'Viewer'}.`, 'success');
+          } else if (btn.dataset.userReset) {
+            if (!requireAdmin()) return;
+            const u = state.users.find(x => x.id === btn.dataset.userReset);
+            if (!u) return;
+            $('reset-user-id').value = u.id;
+            $('reset-user-label').textContent = `${u.name} (${u.email})`;
+            $('reset-new-pass').value = '';
+            openModal('reset-pass-modal');
+          } else if (btn.dataset.userDel) {
+            if (!requireAdmin()) return;
+            if (confirm('Hapus akun pengguna ini?')) {
+              await deleteDoc(doc(state.db, 'user_accounts', btn.dataset.userDel));
+              showToast('Akun pengguna dihapus.', 'info');
+            }
+          }
+        } catch (err) {
+          showToast(`Terjadi kesalahan: ${err.message}`, 'error');
+        }
+      });
+
+      document.addEventListener('change', async (e) => {
+        const sel = e.target;
+        if (sel.dataset && sel.dataset.spkStep) {
+          if (!requireAdmin()) { renderSPK(); return; }
+          const spk = state.spks.find(s => s.id === sel.dataset.spkStep);
+          if (!spk) return;
+          const routing = Array.isArray(spk.routing) ? spk.routing.map(r => ({ ...r })) : [];
+          const idx = Number(sel.dataset.idx);
+          if (routing[idx]) routing[idx].status = sel.value;
+          const allDone = routing.length > 0 && routing.every(r => r.status === 'Selesai');
+          const anyActive = routing.some(r => r.status === 'Proses' || r.status === 'Selesai');
+          const nextStatus = allDone ? 'QC' : (anyActive && spk.status === 'Antrian' ? 'Proses' : spk.status);
+          try {
+            await updateDoc(doc(state.db, 'spks', spk.id), { routing, status: nextStatus, updatedAt: new Date().toISOString() });
+          } catch (err) {
+            showToast(`Gagal update tahapan: ${err.message}`, 'error');
+          }
+        }
+      });
+
+      // PWA Install Event
+      window.addEventListener('beforeinstallprompt', (e) => {
+        e.preventDefault();
+        state.deferredPrompt = e;
+        $('btn-install-pwa').classList.remove('hidden');
+        $('btn-install-pwa').classList.add('inline-flex');
+      });
+    }
+
+    // ==================== BOOTSTRAP ====================
+    bindEvents();
+    refreshIcons();
+    if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+      navigator.serviceWorker.register('./sw.js?v=2', { updateViaCache: 'none' })
+        .then(reg => { reg.update().catch(() => {}); })
+        .catch(() => {});
+    }
+    initFirebase();
+  </script>
+</body>
+</html>
